@@ -1,40 +1,28 @@
 const nodemailer = require('nodemailer');
 
-// Create transporter - Updated for Hostinger (For main system)
+// Single transporter - same variables as general inquiry
 const createTransporter = () => {
     return nodemailer.createTransport({
         host: 'smtp.hostinger.com',  // Hostinger SMTP server
-        port: 465,                   // SSL port (or 587 for TLS)
-        secure: true,                // true for port 465, false for 587
+        port: 465,                   // SSL port
+        secure: true,                // true for port 465
         auth: {
-            user: process.env.EMAIL_USER,     // Your full Hostinger email
-            pass: process.env.EMAIL_PASS      // Your Hostinger email password
+            user: process.env.EMAIL_USER,
+            pass: process.env.EMAIL_PASS
         },
         tls: {
-            rejectUnauthorized: false         // Sometimes needed for Hostinger
+            rejectUnauthorized: false
         }
     });
 };
 
-// Create transporter specifically for APPOINTMENT emails
-const createAppointmentTransporter = () => {
-    return nodemailer.createTransport({
-        host: 'smtp.hostinger.com',  // Hostinger SMTP server
-        port: 465,                   // SSL port (or 587 for TLS)
-        secure: true,                // true for port 465, false for 587
-        auth: {
-            user: process.env.APPOINTMENT_EMAIL_USER,     // Appointment email
-            pass: process.env.APPOINTMENT_EMAIL_PASS      // Appointment password
-        },
-        tls: {
-            rejectUnauthorized: false         // Sometimes needed for Hostinger
-        }
-    });
-};
-
-// Get admin email from env (NOW USING APPOINTMENT EMAIL)
-const getAdminEmail = () => {
-    return process.env.APPOINTMENT_EMAIL_USER;  // ← CHANGED: Now sends to appointment email
+// Get admin emails (same logic as general inquiry)
+const getAdminEmails = () => {
+    const adminEmails = [];
+    if (process.env.ADMIN_EMAIL_1) adminEmails.push(process.env.ADMIN_EMAIL_1);
+    if (process.env.ADMIN_EMAIL_2) adminEmails.push(process.env.ADMIN_EMAIL_2);
+    if (adminEmails.length === 0) adminEmails.push(process.env.EMAIL_USER);
+    return adminEmails;
 };
 
 // Base URL for the website
@@ -45,12 +33,12 @@ const BASE_URL = 'https://hksinvestment.com';
 // ============================================
 exports.sendAdminNotification = async (appointment) => {
     try {
-        const transporter = createAppointmentTransporter();
-        const adminEmail = getAdminEmail();  // Now gets appointment email
+        const transporter = createTransporter();
+        const adminEmails = getAdminEmails();
 
         const mailOptions = {
-            from: `"HKS Investment" <${process.env.APPOINTMENT_EMAIL_USER}>`,
-            to: adminEmail,  // ← CHANGED: Now sends to appointment@hksinvestment.com
+            from: `"HKS Investment" <${process.env.EMAIL_USER}>`,
+            to: adminEmails.join(', '),
             subject: `📅 New Appointment Request - ${appointment.referenceId}`,
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -103,10 +91,10 @@ exports.sendAdminNotification = async (appointment) => {
 // ============================================
 exports.sendAppointmentConfirmation = async (appointment) => {
     try {
-        const transporter = createAppointmentTransporter();
+        const transporter = createTransporter();
 
         const mailOptions = {
-            from: `"HKS Investment" <${process.env.APPOINTMENT_EMAIL_USER}>`,
+            from: `"HKS Investment" <${process.env.EMAIL_USER}>`,
             to: appointment.email,
             subject: `✅ Appointment Confirmed - ${appointment.referenceId}`,
             html: `
@@ -147,11 +135,11 @@ exports.sendAppointmentConfirmation = async (appointment) => {
                         <p style="color: #555; line-height: 1.6;">
                             <strong>📞 Contact:</strong><br>
                             Phone: +1 782-882-8102<br>
-                            Email: ${process.env.APPOINTMENT_EMAIL_USER}
+                            Email: ${process.env.EMAIL_USER}
                         </p>
                         
                         <div style="text-align: center; margin-top: 30px;">
-                            <a href="mailto:${process.env.APPOINTMENT_EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
+                            <a href="mailto:${process.env.EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
                                 Contact Support
                             </a>
                         </div>
@@ -178,10 +166,10 @@ exports.sendAppointmentConfirmation = async (appointment) => {
 // ============================================
 exports.sendRejectionEmail = async (appointment) => {
     try {
-        const transporter = createAppointmentTransporter();
+        const transporter = createTransporter();
 
         const mailOptions = {
-            from: `"HKS Investment" <${process.env.APPOINTMENT_EMAIL_USER}>`,
+            from: `"HKS Investment" <${process.env.EMAIL_USER}>`,
             to: appointment.email,
             subject: `❌ Appointment Update - ${appointment.referenceId}`,
             html: `
@@ -217,7 +205,7 @@ exports.sendRejectionEmail = async (appointment) => {
                             <a href="${BASE_URL}/contact" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
                                 Book New Time
                             </a>
-                            <a href="mailto:${process.env.APPOINTMENT_EMAIL_USER}" style="background: #7a3db8; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
+                            <a href="mailto:${process.env.EMAIL_USER}" style="background: #7a3db8; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
                                 Contact Us
                             </a>
                         </div>
@@ -244,10 +232,10 @@ exports.sendRejectionEmail = async (appointment) => {
 // ============================================
 exports.sendReminderEmail = async (appointment) => {
     try {
-        const transporter = createAppointmentTransporter();
+        const transporter = createTransporter();
 
         const mailOptions = {
-            from: `"HKS Investment" <${process.env.APPOINTMENT_EMAIL_USER}>`,
+            from: `"HKS Investment" <${process.env.EMAIL_USER}>`,
             to: appointment.email,
             subject: `⏰ Appointment Reminder - ${appointment.referenceId}`,
             html: `
@@ -272,7 +260,7 @@ exports.sendReminderEmail = async (appointment) => {
                         </div>
                         
                         <div style="text-align: center; margin-top: 30px;">
-                            <a href="mailto:${process.env.APPOINTMENT_EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
+                            <a href="mailto:${process.env.EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
                                 Need to Reschedule?
                             </a>
                         </div>
@@ -295,14 +283,14 @@ exports.sendReminderEmail = async (appointment) => {
 };
 
 // ============================================
-// EMAIL 5: NEW - Send thank you email to user on submission
+// EMAIL 5: Send thank you email to user on submission
 // ============================================
 exports.sendSubmissionThankYou = async (appointment) => {
     try {
-        const transporter = createAppointmentTransporter();
+        const transporter = createTransporter();
 
         const mailOptions = {
-            from: `"HKS Investment" <${process.env.APPOINTMENT_EMAIL_USER}>`,
+            from: `"HKS Investment" <${process.env.EMAIL_USER}>`,
             to: appointment.email,
             subject: `🙏 Thank You for Your Appointment Request - ${appointment.referenceId}`,
             html: `
@@ -348,11 +336,11 @@ exports.sendSubmissionThankYou = async (appointment) => {
                         <p style="color: #555; line-height: 1.6;">
                             <strong>📞 Contact:</strong><br>
                             Phone: +1 782-882-8102<br>
-                            Email: ${process.env.APPOINTMENT_EMAIL_USER}
+                            Email: ${process.env.EMAIL_USER}
                         </p>
                         
                         <div style="text-align: center; margin-top: 30px;">
-                            <a href="mailto:${process.env.APPOINTMENT_EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
+                            <a href="mailto:${process.env.EMAIL_USER}" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">
                                 Contact Support
                             </a>
                         </div>
