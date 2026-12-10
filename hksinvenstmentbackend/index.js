@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const path = require('path');
 const { body, validationResult } = require("express-validator");
 const connectDB = require("./config/mongodb");
 const Appointment = require("./models/AppointmentSchema");
@@ -12,16 +13,30 @@ const app = express();
 
 // Middleware
 app.use(cors({
-    origin: ['https://hksinvestment.com', 'http://localhost:5173' , 'https://hksinvestment.vercel.app'],
+    origin: ['https://hksinvestment.com', 'http://localhost:5173', 'https://hksinvestment.vercel.app'],
     credentials: true
 }));
+
+// ⚠️ Stripe webhook MUST be before express.json()
+const stripeWebhookRoutes = require('./routes/stripeWebhook');
+app.use('/stripe', stripeWebhookRoutes);
+
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+
+// TEMPORARY test pages (delete before going live)
+app.use('/test', express.static(path.join(__dirname, 'test-public'), { extensions: ['html'] }));
 
 // Connect MongoDB
 connectDB();
 
-
+// Release unpaid slot holds that have expired (runs every 5 minutes)
+const { releaseExpiredHolds } = require('./utils/holds');
+setInterval(() => {
+    releaseExpiredHolds().catch(err => console.error('Hold cleanup error:', err.message));
+}, 5 * 60 * 1000);
 
 
 
@@ -38,6 +53,9 @@ const feedbackRoutes = require('./routes/feedback');
 const reviewRoutes = require('./routes/review');
 
 
+const paymentRoutes = require('./routes/payments');
+
+
 
 
 // Use auth routes
@@ -50,12 +68,12 @@ app.use('/general-inquiry', generalInquiryRoutes);
 app.use('/service-inquiry', serviceInquiryRoutes);
 app.use('/career', careerRoutes);
 app.use('/dashboard', dashboardRoutes);
-app.use('/feed', feedbackRoutes); 
-app.use('/review', reviewRoutes); 
+app.use('/feed', feedbackRoutes);
+app.use('/review', reviewRoutes);
 
 
 
-
+app.use('/payments', paymentRoutes);
 
 
 

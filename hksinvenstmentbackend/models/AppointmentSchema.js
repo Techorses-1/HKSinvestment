@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const { ALL_TIME_SLOTS } = require('./DailySchedule');
 
+// Statuses that keep a slot locked (nobody else can take it)
+const SLOT_LOCKING_STATUSES = ['awaiting_payment', 'pending', 'approved'];
+
 const AppointmentSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -20,7 +23,7 @@ const AppointmentSchema = new mongoose.Schema({
         trim: true
     },
     date: {
-        type: String, // Store as YYYY-MM-DD string to match DailySchedule
+        type: String, // YYYY-MM-DD to match DailySchedule
         required: [true, 'Date is required'],
         validate: {
             validator: function (value) {
@@ -46,11 +49,31 @@ const AppointmentSchema = new mongoose.Schema({
         trim: true,
         maxlength: [500, 'Message cannot exceed 500 characters']
     },
+
+    // awaiting_payment = slot held, not paid yet
+    // expired          = hold released because payment never completed
     status: {
         type: String,
-        enum: ['pending', 'approved', 'rejected'],
+        enum: ['awaiting_payment', 'pending', 'approved', 'rejected', 'expired'],
         default: 'pending'
     },
+
+    // ===== PAYMENT FIELDS =====
+    paymentStatus: {
+        type: String,
+        enum: ['unpaid', 'paid', 'refund_needed', 'refunded', 'not_required'],
+        default: 'unpaid'
+    },
+    stripeSessionId: { type: String, trim: true },
+    stripePaymentIntentId: { type: String, trim: true },
+    amountPaid: { type: Number, default: 0 },      // in cents
+    discountAmount: { type: Number, default: 0 },  // in cents
+    currency: { type: String, lowercase: true, trim: true },
+    couponCode: { type: String, uppercase: true, trim: true },
+    holdExpiresAt: { type: Date },
+    paidAt: { type: Date },
+    // ==========================
+
     bookedByAdmin: {
         type: Boolean,
         default: false
@@ -77,11 +100,18 @@ const AppointmentSchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Index for date and time to prevent double bookings (only for non-rejected)
-AppointmentSchema.index({ date: 1, time: 1, status: { $ne: 'rejected' } }, {
-    unique: true,
-    partialFilterExpression: { status: { $in: ['pending', 'approved'] } }
-});
+// One locked appointment per date + time.
+// Slot is locked while status is awaiting_payment, pending or approved.
+AppointmentSchema.index(
+    { date: 1, time: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { status: { $in: SLOT_LOCKING_STATUSES } }
+    }
+);
+
+// For the cleanup job (finds expired holds fast)
+AppointmentSchema.index({ status: 1, holdExpiresAt: 1 });
 
 // Virtual for formatted time range
 AppointmentSchema.virtual('timeRange').get(function () {
@@ -92,11 +122,12 @@ AppointmentSchema.virtual('timeRange').get(function () {
     return `${this.time} - ${nextHourStr}`;
 });
 
-// Method to check if slot is available
+// Method to check if slot is locked by this appointment
 AppointmentSchema.methods.isActive = function () {
-    return ['pending', 'approved'].includes(this.status);
+    return SLOT_LOCKING_STATUSES.includes(this.status);
 };
 
 const Appointment = mongoose.model('Appointment', AppointmentSchema);
 
 module.exports = Appointment;
+module.exports.SLOT_LOCKING_STATUSES = SLOT_LOCKING_STATUSES;

@@ -8,6 +8,10 @@ const {
     sendAdminNotification
 } = require('../models/emailService');
 
+// Statuses the admin works with. Unpaid holds (awaiting_payment) and
+// expired holds are NOT real bookings, so the admin never sees them.
+const VISIBLE_STATUSES = ['pending', 'approved', 'rejected'];
+
 // Helper: Verify admin token
 const verifyAdmin = (req, res, next) => {
     try {
@@ -39,9 +43,35 @@ const verifyAdmin = (req, res, next) => {
     }
 };
 
+// Helper: one format for list + single view (includes payment info)
+const formatAppointment = (appt) => ({
+    id: appt._id,
+    referenceId: appt.referenceId,
+    name: appt.name,
+    email: appt.email,
+    phone: appt.phone,
+    date: appt.date,
+    time: appt.time,
+    timeRange: appt.timeRange,
+    reason: appt.reason,
+    message: appt.message,
+    status: appt.status,
+    bookedByAdmin: appt.bookedByAdmin,
+    createdAt: appt.createdAt,
+    reviewedBy: appt.reviewedBy,
+    reviewedAt: appt.reviewedAt,
+    // payment info (amounts are in cents)
+    paymentStatus: appt.paymentStatus,
+    amountPaid: appt.amountPaid,
+    discountAmount: appt.discountAmount,
+    currency: appt.currency,
+    couponCode: appt.couponCode,
+    paidAt: appt.paidAt
+});
+
 // ============================================
 // ROUTE 1: GET /appointments - Get all appointments (with filters)
-// URL: /api/admin/appointments?status=pending&date=2026-02-27
+// URL: /admin/appointments?status=pending&date=2026-02-27
 // ============================================
 router.get('/appointments', verifyAdmin, async (req, res) => {
     try {
@@ -57,9 +87,11 @@ router.get('/appointments', verifyAdmin, async (req, res) => {
 
         let filter = {};
 
-        // Filter by status
+        // Filter by status (default: hide unpaid holds and expired holds)
         if (status) {
             filter.status = status;
+        } else {
+            filter.status = { $in: VISIBLE_STATUSES };
         }
 
         // Filter by single date
@@ -96,30 +128,16 @@ router.get('/appointments', verifyAdmin, async (req, res) => {
             .select('-__v');
 
         // Format data for frontend
-        const formattedAppointments = appointments.map(appt => ({
-            id: appt._id,
-            referenceId: appt.referenceId,
-            name: appt.name,
-            email: appt.email,
-            phone: appt.phone,
-            date: appt.date,
-            time: appt.time,
-            timeRange: appt.timeRange,
-            reason: appt.reason,
-            message: appt.message,
-            status: appt.status,
-            bookedByAdmin: appt.bookedByAdmin,
-            createdAt: appt.createdAt,
-            reviewedBy: appt.reviewedBy,
-            reviewedAt: appt.reviewedAt
-        }));
+        const formattedAppointments = appointments.map(formatAppointment);
 
-        // Get statistics for filters
+        // Get statistics for filters (real bookings only)
         const stats = {
-            total: await Appointment.countDocuments(),
+            total: await Appointment.countDocuments({ status: { $in: VISIBLE_STATUSES } }),
             pending: await Appointment.countDocuments({ status: 'pending' }),
             approved: await Appointment.countDocuments({ status: 'approved' }),
-            rejected: await Appointment.countDocuments({ status: 'rejected' })
+            rejected: await Appointment.countDocuments({ status: 'rejected' }),
+            // paid but no slot available: admin must refund these manually in Stripe
+            refundNeeded: await Appointment.countDocuments({ paymentStatus: 'refund_needed' })
         };
 
         res.json({
@@ -145,7 +163,7 @@ router.get('/appointments', verifyAdmin, async (req, res) => {
 
 // ============================================
 // ROUTE 2: PATCH /appointments/:id/approve - Approve appointment
-// URL: /api/admin/appointments/123abc/approve
+// URL: /admin/appointments/123abc/approve
 // ============================================
 router.patch('/appointments/:id/approve', verifyAdmin, async (req, res) => {
     try {
@@ -159,6 +177,14 @@ router.patch('/appointments/:id/approve', verifyAdmin, async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: 'Appointment not found'
+            });
+        }
+
+        // Unpaid or expired holds are not real bookings
+        if (['awaiting_payment', 'expired'].includes(appointment.status)) {
+            return res.status(400).json({
+                success: false,
+                message: 'This booking has not been paid, so it cannot be approved'
             });
         }
 
@@ -222,7 +248,8 @@ router.patch('/appointments/:id/approve', verifyAdmin, async (req, res) => {
 
 // ============================================
 // ROUTE 3: PATCH /appointments/:id/reject - Reject appointment
-// URL: /api/admin/appointments/123abc/reject
+// URL: /admin/appointments/123abc/reject
+// NOTE: payment is NOT refunded automatically (no-refund policy)
 // ============================================
 router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
     try {
@@ -236,6 +263,14 @@ router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: 'Appointment not found'
+            });
+        }
+
+        // Unpaid or expired holds are not real bookings
+        if (['awaiting_payment', 'expired'].includes(appointment.status)) {
+            return res.status(400).json({
+                success: false,
+                message: 'This booking has not been paid, so it cannot be rejected'
             });
         }
 
@@ -307,7 +342,7 @@ router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
 
 // ============================================
 // ROUTE 4: GET /appointments/:id - Get single appointment details
-// URL: /api/admin/appointments/123abc
+// URL: /admin/appointments/123abc
 // ============================================
 router.get('/appointments/:id', verifyAdmin, async (req, res) => {
     try {
@@ -324,23 +359,7 @@ router.get('/appointments/:id', verifyAdmin, async (req, res) => {
 
         res.json({
             success: true,
-            data: {
-                id: appointment._id,
-                referenceId: appointment.referenceId,
-                name: appointment.name,
-                email: appointment.email,
-                phone: appointment.phone,
-                date: appointment.date,
-                time: appointment.time,
-                timeRange: appointment.timeRange,
-                reason: appointment.reason,
-                message: appointment.message,
-                status: appointment.status,
-                bookedByAdmin: appointment.bookedByAdmin,
-                createdAt: appointment.createdAt,
-                reviewedBy: appointment.reviewedBy,
-                reviewedAt: appointment.reviewedAt
-            }
+            data: formatAppointment(appointment)
         });
 
     } catch (error) {
@@ -354,7 +373,7 @@ router.get('/appointments/:id', verifyAdmin, async (req, res) => {
 
 // ============================================
 // ROUTE 5: GET /stats - Get appointment statistics
-// URL: /api/admin/stats
+// URL: /admin/stats
 // ============================================
 router.get('/stats', verifyAdmin, async (req, res) => {
     try {
@@ -379,14 +398,16 @@ router.get('/stats', verifyAdmin, async (req, res) => {
             status: { $in: ['pending', 'approved'] }
         });
 
-        // Recent appointments (last 7 days)
+        // Recent appointments (last 7 days, real bookings only)
         const lastWeek = new Date(today);
         lastWeek.setDate(lastWeek.getDate() - 7);
-        const lastWeekStr = lastWeek.toISOString().split('T')[0];
 
         const recent = await Appointment.countDocuments({
-            createdAt: { $gte: lastWeek }
+            createdAt: { $gte: lastWeek },
+            status: { $in: VISIBLE_STATUSES }
         });
+
+        const refundNeeded = await Appointment.countDocuments({ paymentStatus: 'refund_needed' });
 
         res.json({
             success: true,
@@ -397,7 +418,8 @@ router.get('/stats', verifyAdmin, async (req, res) => {
                 rejected,
                 today: todayAppointments,
                 upcoming,
-                recent
+                recent,
+                refundNeeded
             }
         });
 
@@ -412,7 +434,7 @@ router.get('/stats', verifyAdmin, async (req, res) => {
 
 // ============================================
 // ROUTE 6: DELETE /appointments/:id - Delete appointment (admin only)
-// URL: /api/admin/appointments/123abc
+// URL: /admin/appointments/123abc
 // ============================================
 router.delete('/appointments/:id', verifyAdmin, async (req, res) => {
     try {

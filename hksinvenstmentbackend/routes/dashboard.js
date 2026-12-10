@@ -7,6 +7,9 @@ const Contact = require('../models/Contact');
 const GeneralInquiry = require('../models/GeneralInquirySchema');
 const ServiceInquiry = require('../models/ServiceInquiry');
 
+// Real bookings only. Unpaid holds (awaiting_payment) and expired holds are hidden.
+const VISIBLE_APPOINTMENT_STATUSES = ['pending', 'approved', 'rejected'];
+
 // ============================================
 // GET /dashboard/stats - Get ALL dashboard stats (LIVE DATA - NO DATE FILTERS)
 // ============================================
@@ -39,8 +42,9 @@ router.get('/stats', async (req, res) => {
             generalReasonBreakdown,
             careerLicenseStats
         ] = await Promise.all([
-            // 1. Appointments by status
+            // 1. Appointments by status (real bookings only)
             Appointment.aggregate([
+                { $match: { status: { $in: VISIBLE_APPOINTMENT_STATUSES } } },
                 {
                     $group: {
                         _id: '$status',
@@ -284,9 +288,9 @@ router.get('/stats', async (req, res) => {
 // ============================================
 router.get('/appointments', async (req, res) => {
     try {
-        const appointments = await Appointment.find()
+        const appointments = await Appointment.find({ status: { $in: VISIBLE_APPOINTMENT_STATUSES } })
             .sort({ createdAt: -1 })
-            .select('name email phone date time status reason referenceId createdAt');
+            .select('name email phone date time status reason referenceId createdAt paymentStatus amountPaid discountAmount currency couponCode paidAt');
 
         res.json({
             success: true,
@@ -421,8 +425,21 @@ router.put('/:type/:id/status', async (req, res) => {
                 });
         }
 
-        const updated = await Model.findByIdAndUpdate(
-            id,
+        // Appointments: only real bookings, and only these statuses
+        // (unpaid holds can't be changed from the dashboard)
+        let query = { _id: id };
+        if (type === 'appointment') {
+            if (!VISIBLE_APPOINTMENT_STATUSES.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid appointment status'
+                });
+            }
+            query.status = { $in: VISIBLE_APPOINTMENT_STATUSES };
+        }
+
+        const updated = await Model.findOneAndUpdate(
+            query,
             {
                 status,
                 ...(type === 'appointment' && status === 'approved' ? { reviewedAt: new Date() } : {})

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>Stripe test (temporary)</title>
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 520px;
+            margin: 30px auto;
+            padding: 0 12px;
+        }
+
+        input {
+            display: block;
+            width: 100%;
+            padding: 8px;
+            margin: 6px 0;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 10px 16px;
+            cursor: pointer;
+        }
+
+        #msg {
+            color: #b00020;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Temporary Stripe test page</h2>
+
+    <div id="form">
+        <input id="name" placeholder="Name" value="Test User">
+        <input id="email" placeholder="Email (use your own to receive the email)" value="">
+        <input id="phone" placeholder="Phone" value="9025551234">
+        <input id="date" placeholder="Date YYYY-MM-DD" value="2026-12-16">
+        <input id="time" placeholder="Time HH:00" value="14:00">
+        <input id="coupon" placeholder="Coupon code (optional)" value="TEST10">
+        <button id="payBtn">Hold slot and pay</button>
+        <div id="msg"></div>
+    </div>
+
+    <div id="checkout"></div>
+
+    <script>
+        // Paste your TEST publishable key here (starts with pk_test_)
+        const PUBLISHABLE_KEY = 'pk_test_51SLD9AAX2TSM5JjQQwTAMQREQrDs1PRCbhcQk0naDwh3JVq1c47TwJhVastzieunv511pjuyKwdgIzBW8H2OoZYY00nlilKUAW';
+
+        const $ = (id) => document.getElementById(id);
+
+        $('payBtn').onclick = async () => {
+            $('msg').textContent = '';
+
+            if (!PUBLISHABLE_KEY.startsWith('pk_test_') || PUBLISHABLE_KEY.includes('PASTE')) {
+                $('msg').textContent = 'Paste your pk_test_ key in this file first.';
+                return;
+            }
+
+            const body = {
+                name: $('name').value.trim(),
+                email: $('email').value.trim(),
+                phone: $('phone').value.trim(),
+                date: $('date').value.trim(),
+                time: $('time').value.trim(),
+                couponCode: $('coupon').value.trim()
+            };
+            if (!body.couponCode) delete body.couponCode;
+
+            try {
+                const res = await fetch('/payments/create-checkout-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    $('msg').textContent = data.message || 'Error creating the payment';
+                    return;
+                }
+
+                const stripe = Stripe(PUBLISHABLE_KEY);
+                const create = stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout;
+                if (!create) {
+                    $('msg').textContent = 'This Stripe.js version has no embedded checkout method. Tell Claude.';
+                    return;
+                }
+
+                const checkout = await create.call(stripe, {
+                    fetchClientSecret: async () => data.clientSecret
+                });
+
+                $('form').style.display = 'none';
+                checkout.mount('#checkout');
+            } catch (e) {
+                $('msg').textContent = e.message;
+            }
+        };
+    </script>
+</body>
+
+</html>
