@@ -29,6 +29,33 @@ const getAdminEmails = () => {
 const BASE_URL = 'https://hksinvestment.com';
 
 // ============================================
+// PAYMENT HELPERS (used by the admin and thank-you emails)
+// ============================================
+const escapeHtml = (value) =>
+    String(value ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+
+const formatCents = (cents, currency) =>
+    `${((cents || 0) / 100).toFixed(2)} ${String(currency || '').toUpperCase()}`.trim();
+
+// Rows shown only when the booking was paid online
+const paymentRowsHtml = (appointment, { showPaymentId = false } = {}) => {
+    if (appointment.paymentStatus !== 'paid') return '';
+
+    const paid = formatCents(appointment.amountPaid, appointment.currency);
+    const discount = appointment.discountAmount > 0
+        ? formatCents(appointment.discountAmount, appointment.currency)
+        : null;
+
+    return `
+                            <p style="margin: 10px 0;"><strong>Payment:</strong> <span style="background: #27ae60; color: white; padding: 4px 12px; border-radius: 20px;">PAID</span> ${escapeHtml(paid)}</p>
+                            ${appointment.couponCode ? `<p style="margin: 10px 0;"><strong>Coupon:</strong> ${escapeHtml(appointment.couponCode)}${discount ? ` (discount ${escapeHtml(discount)})` : ''}</p>` : ''}
+                            ${showPaymentId && appointment.stripePaymentIntentId ? `<p style="margin: 10px 0;"><strong>Stripe payment ID:</strong> ${escapeHtml(appointment.stripePaymentIntentId)}</p>` : ''}
+    `;
+};
+
+// ============================================
 // EMAIL 1: Send notification to admin for new appointment
 // ============================================
 exports.sendAdminNotification = async (appointment) => {
@@ -57,11 +84,12 @@ exports.sendAdminNotification = async (appointment) => {
                             <p style="margin: 10px 0;"><strong>Date:</strong> ${new Date(appointment.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
                             <p style="margin: 10px 0;"><strong>Time:</strong> ${appointment.time} - ${parseInt(appointment.time.split(':')[0]) + 1}:00</p>
                             <p style="margin: 10px 0;"><strong>Status:</strong> <span style="background: #f39c12; color: white; padding: 4px 12px; border-radius: 20px;">PENDING</span></p>
+                            ${paymentRowsHtml(appointment, { showPaymentId: true })}
                             ${appointment.message ? `<p style="margin: 10px 0;"><strong>Message:</strong> ${appointment.message}</p>` : ''}
                         </div>
                         
                         <div style="text-align: center; margin-top: 30px;">
-                            <a href="${BASE_URL}/admin/appointments" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
+                            <a href="${BASE_URL}/admin-portal/appointments" style="background: #5e2690; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
                                 View in Dashboard
                             </a>
                             <a href="mailto:${appointment.email}" style="background: #27ae60; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block; margin: 0 10px;">
@@ -317,6 +345,7 @@ exports.sendSubmissionThankYou = async (appointment) => {
                             <p style="margin: 10px 0;"><strong>Date:</strong> ${new Date(appointment.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
                             <p style="margin: 10px 0;"><strong>Time:</strong> ${appointment.time} - ${parseInt(appointment.time.split(':')[0]) + 1}:00</p>
                             <p style="margin: 10px 0;"><strong>Status:</strong> <span style="background: #f39c12; color: white; padding: 4px 12px; border-radius: 20px;">PENDING REVIEW</span></p>
+                            ${paymentRowsHtml(appointment)}
                         </div>
                         
                         <div style="background: #f0e6f6; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #5e2690;">

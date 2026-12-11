@@ -16,6 +16,7 @@ import AdminLayout from "./Pages/Admin/AdminLayout/AdminLayout";
 import AdminSchedule from "./Pages/Admin/AdminSchedule/AdminSchedule";
 import AdminAppointments from "./Pages/Admin/ApproveReject/AdminAppointments";
 import Dashboard from "./Pages/Admin/Dashboard/Dashboard";
+import ProtectedAdminRoute, { GuestAdminRoute } from "./Pages/Admin/ProtectedAdminRoute/ProtectedAdminRoute";
 // import AdminSchedule from "./Pages/Admin/AdminAppointsments/AdminSchedule";
 // import SmoothCursor from "./Componenents/Cursor/SmoothCursor"
 import NotFound from "./Pages/404/NotFound";
@@ -36,15 +37,29 @@ function AppLayout() {
         <Route path="/privacypolicy" element={<Privacy />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/career" element={<Career />} />
-        
-        {/* Admin login route */}
-        <Route path="/admin-portal/login" element={<AdminAuth />} />
-        
+
+        {/* Admin login route (logged-in admins skip it) */}
+        <Route
+          path="/admin-portal/login"
+          element={
+            <GuestAdminRoute>
+              <AdminAuth />
+            </GuestAdminRoute>
+          }
+        />
+
         {/* Redirect /admin-portal to login */}
         <Route path="/admin-portal" element={<Navigate to="/admin-portal/login" replace />} />
-        
+
         {/* Admin layout with nested routes - protected routes */}
-        <Route path="/admin-portal" element={<AdminLayout />}>
+        <Route
+          path="/admin-portal"
+          element={
+            <ProtectedAdminRoute>
+              <AdminLayout />
+            </ProtectedAdminRoute>
+          }
+        >
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="forms" element={<AdminForms />} />
           <Route path="career" element={<AdminCareer />} />

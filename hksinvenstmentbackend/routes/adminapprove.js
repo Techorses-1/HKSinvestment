@@ -9,8 +9,10 @@ const {
 } = require('../models/emailService');
 
 // Statuses the admin works with. Unpaid holds (awaiting_payment) and
-// expired holds are NOT real bookings, so the admin never sees them.
+// expired holds are NOT real bookings, so the admin never sees them
+// (except paid bookings that need a refund, see the paymentStatus filter).
 const VISIBLE_STATUSES = ['pending', 'approved', 'rejected'];
+const PAYMENT_STATUSES = ['unpaid', 'paid', 'refund_needed', 'refunded', 'not_required'];
 
 // Helper: Verify admin token
 const verifyAdmin = (req, res, next) => {
@@ -66,17 +68,20 @@ const formatAppointment = (appt) => ({
     discountAmount: appt.discountAmount,
     currency: appt.currency,
     couponCode: appt.couponCode,
-    paidAt: appt.paidAt
+    paidAt: appt.paidAt,
+    stripePaymentIntentId: appt.stripePaymentIntentId
 });
 
 // ============================================
 // ROUTE 1: GET /appointments - Get all appointments (with filters)
 // URL: /admin/appointments?status=pending&date=2026-02-27
+//      /admin/appointments?paymentStatus=refund_needed
 // ============================================
 router.get('/appointments', verifyAdmin, async (req, res) => {
     try {
         const {
             status,
+            paymentStatus,
             date,
             startDate,
             endDate,
@@ -87,10 +92,16 @@ router.get('/appointments', verifyAdmin, async (req, res) => {
 
         let filter = {};
 
+        // Filter by payment status (only known values).
+        // This also shows paid bookings whose appointment status is "expired".
+        if (paymentStatus && PAYMENT_STATUSES.includes(paymentStatus)) {
+            filter.paymentStatus = paymentStatus;
+        }
+
         // Filter by status (default: hide unpaid holds and expired holds)
         if (status) {
             filter.status = status;
-        } else {
+        } else if (!filter.paymentStatus) {
             filter.status = { $in: VISIBLE_STATUSES };
         }
 

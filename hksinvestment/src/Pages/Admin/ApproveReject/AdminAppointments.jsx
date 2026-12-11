@@ -20,7 +20,11 @@ import {
     FiMessageSquare,
     FiAlertCircle,
     FiCheck,
-    FiX
+    FiX,
+    FiTag,
+    FiAlertTriangle,
+    FiRotateCcw,
+    FiCreditCard
 } from 'react-icons/fi';
 import './AdminAppointments.scss';
 
@@ -31,7 +35,8 @@ const AdminAppointments = () => {
         total: 0,
         pending: 0,
         approved: 0,
-        rejected: 0
+        rejected: 0,
+        refundNeeded: 0
     });
     const [isLoading, setIsLoading] = useState(false);
     const [isActionLoading, setIsActionLoading] = useState(false);
@@ -94,7 +99,10 @@ const AdminAppointments = () => {
             let url = `${import.meta.env.VITE_API_URL}/admin/appointments?page=${pagination.page}&limit=${pagination.limit}`;
 
             // Add filters
-            if (filters.status !== 'all') {
+            if (filters.status === 'refund_needed') {
+                // paid bookings whose slot could not be given (any appointment status)
+                url += `&paymentStatus=refund_needed`;
+            } else if (filters.status !== 'all') {
                 url += `&status=${filters.status}`;
             }
             if (filters.search) {
@@ -121,7 +129,8 @@ const AdminAppointments = () => {
                     total: data.pagination?.total || 0,
                     pending: data.data.filter(a => a.status === 'pending').length,
                     approved: data.data.filter(a => a.status === 'approved').length,
-                    rejected: data.data.filter(a => a.status === 'rejected').length
+                    rejected: data.data.filter(a => a.status === 'rejected').length,
+                    refundNeeded: data.data.filter(a => a.paymentStatus === 'refund_needed').length
                 });
                 setPagination(data.pagination || {
                     page: 1,
@@ -148,7 +157,9 @@ const AdminAppointments = () => {
                 }
             });
             const data = await response.json();
-            if (data.success) {
+            // /admin/stats can also be answered by the schedule routes (different numbers).
+            // Only use the result if it really contains appointment counts.
+            if (data.success && data.data && typeof data.data.pending === 'number') {
                 setStats(data.data);
             }
         } catch (error) {
@@ -174,7 +185,8 @@ const AdminAppointments = () => {
             id: appointment.id,
             name: appointment.name,
             date: appointment.date,
-            time: appointment.time
+            time: appointment.time,
+            paymentNote: ''
         });
         setShowConfirmModal(true);
     };
@@ -186,7 +198,11 @@ const AdminAppointments = () => {
             id: appointment.id,
             name: appointment.name,
             date: appointment.date,
-            time: appointment.time
+            time: appointment.time,
+            // shown in the reject popup so the admin knows the customer already paid
+            paymentNote: appointment.paymentStatus === 'paid'
+                ? formatMoney(appointment.amountPaid, appointment.currency)
+                : ''
         });
         setShowRejectionInput(true);
         setShowConfirmModal(true);
@@ -294,6 +310,12 @@ const AdminAppointments = () => {
         return `${time} - ${nextHour.toString().padStart(2, '0')}:00`;
     };
 
+    // Format money (amounts are saved in cents)
+    const formatMoney = (cents, currency) => {
+        const code = String(currency || 'cad').toUpperCase();
+        return `${((cents || 0) / 100).toFixed(2)} ${code}`;
+    };
+
     // Get status badge
     const getStatusBadge = (status) => {
         switch (status) {
@@ -303,10 +325,34 @@ const AdminAppointments = () => {
                 return <span className="status-badge approved"><FiCheckCircle /> Approved</span>;
             case 'rejected':
                 return <span className="status-badge rejected"><FiXCircle /> Rejected</span>;
+            case 'expired':
+                return <span className="status-badge expired"><FiXCircle /> Expired</span>;
+            case 'awaiting_payment':
+                return <span className="status-badge awaiting"><FiPending /> Awaiting payment</span>;
             default:
                 return <span className="status-badge">{status}</span>;
         }
     };
+
+    // Get payment badge
+    const getPaymentBadge = (paymentStatus) => {
+        switch (paymentStatus) {
+            case 'paid':
+                return <span className="payment-badge paid"><FiCheckCircle /> Paid</span>;
+            case 'refund_needed':
+                return <span className="payment-badge refund-needed"><FiAlertTriangle /> Refund needed</span>;
+            case 'refunded':
+                return <span className="payment-badge refunded"><FiRotateCcw /> Refunded</span>;
+            case 'unpaid':
+                return <span className="payment-badge unpaid">Unpaid</span>;
+            default:
+                // older bookings (before online payment) and admin bookings
+                return <span className="payment-badge none">No payment</span>;
+        }
+    };
+
+    const hasPaymentAmount = (paymentStatus) =>
+        ['paid', 'refund_needed', 'refunded'].includes(paymentStatus);
 
     return (
         <>
@@ -386,6 +432,23 @@ const AdminAppointments = () => {
                             <span className="stat-value">{stats.rejected}</span>
                         </div>
                     </div>
+
+                    {/* Shown only when a paid booking needs a refund */}
+                    {stats.refundNeeded > 0 && (
+                        <div
+                            className="stat-card refund clickable"
+                            onClick={() => setFilters({ ...filters, status: 'refund_needed' })}
+                            title="Show bookings that need a refund"
+                        >
+                            <div className="stat-icon">
+                                <FiAlertTriangle />
+                            </div>
+                            <div className="stat-info">
+                                <span className="stat-label">Refund needed</span>
+                                <span className="stat-value">{stats.refundNeeded}</span>
+                            </div>
+                        </div>
+                    )}
                 </motion.div>
 
                 {/* Filters Section */}
@@ -416,6 +479,7 @@ const AdminAppointments = () => {
                                     <option value="pending">Pending</option>
                                     <option value="approved">Approved</option>
                                     <option value="rejected">Rejected</option>
+                                    <option value="refund_needed">Refund needed</option>
                                 </select>
                             </div>
 
@@ -529,6 +593,7 @@ const AdminAppointments = () => {
                                             <th>Ref ID</th>
                                             <th>Client</th>
                                             <th>Date & Time</th>
+                                            <th>Payment</th>
                                             <th>Status</th>
                                             <th>Actions</th>
                                         </tr>
@@ -548,6 +613,21 @@ const AdminAppointments = () => {
                                                     <div className="datetime-info">
                                                         <span><FiCalendar /> {formatDate(appointment.date)}</span>
                                                         <span><FiClock /> {getTimeRange(appointment.time)}</span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div className="payment-info">
+                                                        {getPaymentBadge(appointment.paymentStatus)}
+                                                        {hasPaymentAmount(appointment.paymentStatus) && (
+                                                            <span className="payment-amount">
+                                                                <FiCreditCard /> {formatMoney(appointment.amountPaid, appointment.currency)}
+                                                            </span>
+                                                        )}
+                                                        {appointment.couponCode && (
+                                                            <span className="payment-coupon">
+                                                                <FiTag /> {appointment.couponCode}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td>{getStatusBadge(appointment.status)}</td>
@@ -686,6 +766,68 @@ const AdminAppointments = () => {
                                         )}
                                     </div>
 
+                                    {/* ===== PAYMENT INFORMATION ===== */}
+                                    <div className="detail-section payment-section">
+                                        <h4>Payment Information</h4>
+
+                                        {selectedAppointment.paymentStatus === 'refund_needed' && (
+                                            <div className="refund-warning">
+                                                <FiAlertTriangle />
+                                                <div>
+                                                    <strong>Refund needed</strong>
+                                                    <p>
+                                                        This customer paid, but their time slot could not be given.
+                                                        Refund the payment in Stripe and contact the customer.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="detail-row">
+                                            <span className="detail-label">Payment status:</span>
+                                            <span className="detail-value">{getPaymentBadge(selectedAppointment.paymentStatus)}</span>
+                                        </div>
+
+                                        {hasPaymentAmount(selectedAppointment.paymentStatus) && (
+                                            <>
+                                                <div className="detail-row">
+                                                    <span className="detail-label"><FiCreditCard /> Amount paid:</span>
+                                                    <span className="detail-value">
+                                                        {formatMoney(selectedAppointment.amountPaid, selectedAppointment.currency)}
+                                                    </span>
+                                                </div>
+                                                {selectedAppointment.discountAmount > 0 && (
+                                                    <div className="detail-row">
+                                                        <span className="detail-label">Discount:</span>
+                                                        <span className="detail-value">
+                                                            {formatMoney(selectedAppointment.discountAmount, selectedAppointment.currency)}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {selectedAppointment.couponCode && (
+                                                    <div className="detail-row">
+                                                        <span className="detail-label"><FiTag /> Coupon:</span>
+                                                        <span className="detail-value">{selectedAppointment.couponCode}</span>
+                                                    </div>
+                                                )}
+                                                {selectedAppointment.paidAt && (
+                                                    <div className="detail-row">
+                                                        <span className="detail-label">Paid at:</span>
+                                                        <span className="detail-value">
+                                                            {new Date(selectedAppointment.paidAt).toLocaleString()}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {selectedAppointment.stripePaymentIntentId && (
+                                                    <div className="detail-row">
+                                                        <span className="detail-label">Stripe payment ID:</span>
+                                                        <span className="detail-value">{selectedAppointment.stripePaymentIntentId}</span>
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+
                                     {selectedAppointment.reviewedBy && (
                                         <div className="detail-section">
                                             <h4>Review Information</h4>
@@ -783,6 +925,17 @@ const AdminAppointments = () => {
                                     <p className="confirm-details">
                                         {formatDate(confirmAction.date)} at {getTimeRange(confirmAction.time)}
                                     </p>
+
+                                    {confirmAction.type === 'reject' && confirmAction.paymentNote && (
+                                        <div className="reject-payment-note">
+                                            <FiAlertTriangle />
+                                            <p>
+                                                This customer already paid <strong>{confirmAction.paymentNote}</strong>.
+                                                Rejecting does not refund the payment. If a refund is agreed with the customer,
+                                                issue it in Stripe.
+                                            </p>
+                                        </div>
+                                    )}
 
                                     {confirmAction.type === 'reject' && showRejectionInput && (
                                         <div className="rejection-reason">

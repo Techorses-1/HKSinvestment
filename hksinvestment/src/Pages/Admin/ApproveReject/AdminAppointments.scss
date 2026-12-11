@@ -91,9 +91,10 @@
 }
 
 /* STATS CARDS */
+/* auto-fit: 4 cards fill the row, and the 5th "Refund needed" card fits in the same row on desktop */
 .stats-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 20px;
     margin-bottom: 30px;
 
@@ -137,6 +138,28 @@
         border-left: 5px solid #e74c3c;
     }
 
+    /* NEW: Refund needed card (only shown when a paid booking needs a refund) */
+    &.refund {
+        border-left: 5px solid #e67e22;
+        background: #fffaf3;
+        border-color: #f9dcb8;
+        border-left-color: #e67e22;
+    }
+
+    &.clickable {
+        cursor: pointer;
+
+        &:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(230, 126, 34, 0.25);
+            border-color: #e67e22;
+        }
+
+        &:active {
+            transform: translateY(-2px);
+        }
+    }
+
     .stat-icon {
         width: 50px;
         height: 50px;
@@ -145,26 +168,32 @@
         align-items: center;
         justify-content: center;
         font-size: 24px;
+        flex-shrink: 0;
+    }
 
-        .total & {
-            background: #efe8fb;
-            color: #7a3db8;
-        }
+    &.total .stat-icon {
+        background: #efe8fb;
+        color: #7a3db8;
+    }
 
-        .pending & {
-            background: #fef5e7;
-            color: #f39c12;
-        }
+    &.pending .stat-icon {
+        background: #fef5e7;
+        color: #f39c12;
+    }
 
-        .approved & {
-            background: #e6f7e6;
-            color: #2ecc71;
-        }
+    &.approved .stat-icon {
+        background: #e6f7e6;
+        color: #2ecc71;
+    }
 
-        .rejected & {
-            background: #fee7e7;
-            color: #e74c3c;
-        }
+    &.rejected .stat-icon {
+        background: #fee7e7;
+        color: #e74c3c;
+    }
+
+    &.refund .stat-icon {
+        background: #fff1e0;
+        color: #e67e22;
     }
 
     .stat-info {
@@ -183,6 +212,10 @@
             color: #333;
             line-height: 1.2;
         }
+    }
+
+    &.refund .stat-info .stat-value {
+        color: #c0670f;
     }
 }
 
@@ -434,7 +467,7 @@
 .appointments-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 800px;
+    min-width: 950px;
 
     th {
         text-align: left;
@@ -462,6 +495,7 @@
         font-family: 'Content', serif;
         font-size: 14px;
         color: #666;
+        vertical-align: middle;
 
         &:first-child {
             padding-left: 20px;
@@ -518,6 +552,47 @@
             }
         }
     }
+
+    /* NEW: Payment column */
+    .payment-info {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+
+        .payment-amount,
+        .payment-coupon {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-family: 'Content', serif;
+            color: #666;
+            line-height: 1.3;
+
+            svg {
+                color: #7a3db8;
+                font-size: 14px;
+                flex-shrink: 0;
+            }
+        }
+
+        .payment-amount {
+            color: #333;
+            font-family: 'SubHeading', serif;
+            font-weight: 600;
+        }
+
+        .payment-coupon {
+            padding: 2px 10px;
+            background: #f9f6ff;
+            border: 1px dashed #b9a0dc;
+            border-radius: 30px;
+            color: #5e2690;
+            font-size: 12px;
+            letter-spacing: 0.4px;
+        }
+    }
 }
 
 /* Status Badges */
@@ -529,6 +604,7 @@
     border-radius: 30px;
     font-size: 13px;
     font-family: 'SubHeading', serif;
+    white-space: nowrap;
 
     svg {
         font-size: 14px;
@@ -550,6 +626,68 @@
         background: #fee7e7;
         color: #c0392b;
         border: 1px solid #e74c3c;
+    }
+
+    /* NEW */
+    &.expired {
+        background: #f1f1f1;
+        color: #777;
+        border: 1px solid #bdbdbd;
+    }
+
+    &.awaiting {
+        background: #eaf3fc;
+        color: #2980b9;
+        border: 1px solid #5dade2;
+    }
+}
+
+/* NEW: Payment Badges */
+.payment-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 30px;
+    font-size: 13px;
+    font-family: 'SubHeading', serif;
+    white-space: nowrap;
+    background: #f5f5f5;
+    color: #777;
+    border: 1px solid #d5d5d5;
+
+    svg {
+        font-size: 14px;
+    }
+
+    &.paid {
+        background: #e6f7e6;
+        color: #27ae60;
+        border: 1px solid #2ecc71;
+    }
+
+    &.refund-needed {
+        background: #fff1e0;
+        color: #c0670f;
+        border: 1px solid #e67e22;
+    }
+
+    &.refunded {
+        background: #efe8fb;
+        color: #5e2690;
+        border: 1px solid #7a3db8;
+    }
+
+    &.unpaid {
+        background: #f1f1f1;
+        color: #666;
+        border: 1px solid #bdbdbd;
+    }
+
+    &.none {
+        background: #f9f6ff;
+        color: #999;
+        border: 1px dashed #d0c4e6;
     }
 }
 
@@ -779,6 +917,7 @@
         font-family: 'Content', serif;
         color: #333;
         font-size: 14px;
+        word-break: break-word;
 
         &.message {
             background: #f9f6ff;
@@ -786,6 +925,68 @@
             border-radius: 10px;
             border: 2px solid #e6dcf7;
             white-space: pre-wrap;
+        }
+    }
+}
+
+/* NEW: Payment Information section (details popup) */
+.payment-section {
+    .detail-row {
+        align-items: center;
+    }
+
+    .detail-label {
+        width: 170px;
+        flex-shrink: 0;
+    }
+}
+
+/* NEW: Orange warning boxes (details popup + reject popup) */
+.refund-warning,
+.reject-payment-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    background: #fff4e5;
+    border: 2px solid #f5c58a;
+    border-radius: 14px;
+    margin-bottom: 18px;
+    text-align: left;
+
+    >svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+        font-size: 22px;
+        color: #e67e22;
+    }
+
+    strong {
+        display: block;
+        font-family: 'SubHeading', serif;
+        font-size: 15px;
+        color: #b9650a;
+    }
+
+    p {
+        margin: 4px 0 0;
+        font-family: 'Content', serif;
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: #8a5a1f;
+    }
+}
+
+.reject-payment-note {
+    margin-top: 5px;
+
+    p {
+        margin: 0;
+
+        strong {
+            display: inline;
+            font-size: inherit;
+            color: #b9650a;
         }
     }
 }
@@ -996,5 +1197,48 @@
         .detail-label {
             width: 100%;
         }
+    }
+
+    .payment-section .detail-row {
+        align-items: flex-start;
+    }
+
+    .payment-section .detail-label {
+        width: 100%;
+    }
+
+    .stat-card {
+        padding: 16px;
+
+        .stat-info .stat-value {
+            font-size: 24px;
+        }
+    }
+
+    .refund-warning,
+    .reject-payment-note {
+        padding: 12px 14px;
+
+        p {
+            font-size: 13px;
+        }
+    }
+}
+
+@media (max-width: 480px) {
+
+    .refund-warning,
+    .reject-payment-note {
+        gap: 10px;
+
+        >svg {
+            font-size: 20px;
+        }
+    }
+
+    .payment-badge,
+    .status-badge {
+        font-size: 12px;
+        padding: 5px 10px;
     }
 }

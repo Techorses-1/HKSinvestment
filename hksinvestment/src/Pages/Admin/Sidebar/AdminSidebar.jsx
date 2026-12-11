@@ -1,13 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-    FiHome, 
-    FiMail, 
-    FiBriefcase, 
-    FiLogOut, 
-    FiMenu, 
-    FiChevronLeft, 
+import {
+    FiHome,
+    FiMail,
+    FiBriefcase,
+    FiLogOut,
+    FiMenu,
+    FiChevronLeft,
     FiX,
     FiCalendar,
     FiClock,
@@ -18,7 +18,8 @@ import './AdminSidebar.scss';
 const AdminSidebar = ({ collapsed, setCollapsed, mobileMenuOpen, setMobileMenuOpen, isMobile }) => {
     const handleLogout = () => {
         localStorage.removeItem('adminToken');
-        window.location.href = '/admin-portal/login';
+        localStorage.removeItem('adminData');
+        window.location.replace('/admin-portal/login');
     };
 
     const closeMobileMenu = () => setMobileMenuOpen(false);
