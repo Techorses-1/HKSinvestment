@@ -6,6 +6,7 @@ const Career = require('../models/Career');
 const Contact = require('../models/Contact');
 const GeneralInquiry = require('../models/GeneralInquirySchema');
 const ServiceInquiry = require('../models/ServiceInquiry');
+const { sendAppointmentConfirmation, sendRejectionEmail } = require('../models/emailService');
 
 // Real bookings only. Unpaid holds (awaiting_payment) and expired holds are hidden.
 const VISIBLE_APPOINTMENT_STATUSES = ['pending', 'approved', 'rejected'];
@@ -283,6 +284,7 @@ router.get('/stats', async (req, res) => {
         });
     }
 });
+
 // ============================================
 // GET /dashboard/appointments - Detailed appointments data
 // ============================================
@@ -395,17 +397,81 @@ router.get('/general-inquiries', async (req, res) => {
 
 // ============================================
 // PUT /dashboard/:type/:id/status - Update status
+// Appointments: real bookings only, and the user gets the approve/reject email
 // ============================================
 router.put('/:type/:id/status', async (req, res) => {
     try {
         const { type, id } = req.params;
         const { status } = req.body;
 
+        // ---------- APPOINTMENTS ----------
+        if (type === 'appointment') {
+            if (!VISIBLE_APPOINTMENT_STATUSES.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid appointment status'
+                });
+            }
+
+            // Matches only if the status really changes, so the email is sent once
+            const updated = await Appointment.findOneAndUpdate(
+                { _id: id, status: { $in: VISIBLE_APPOINTMENT_STATUSES, $ne: status } },
+                {
+                    status,
+                    ...(status === 'approved' ? { reviewedAt: new Date() } : {})
+                },
+                { returnDocument: 'after' }
+            );
+
+            if (!updated) {
+                // Either not found, or the status was already this value
+                const existing = await Appointment.findOne({
+                    _id: id,
+                    status: { $in: VISIBLE_APPOINTMENT_STATUSES }
+                });
+
+                if (!existing) {
+                    return res.status(404).json({
+                        success: false,
+                        message: 'Record not found'
+                    });
+                }
+
+                return res.json({
+                    success: true,
+                    message: 'Status is already set',
+                    data: existing
+                });
+            }
+
+            console.log(`✅ Appointment ${updated.referenceId} set to ${status} (dashboard)`);
+
+            // Send the email to the user (not for admin-booked appointments)
+            if (!updated.bookedByAdmin) {
+                try {
+                    if (status === 'approved') {
+                        await sendAppointmentConfirmation(updated);
+                        console.log(`   Confirmation email sent to ${updated.email}`);
+                    } else if (status === 'rejected') {
+                        await sendRejectionEmail(updated);
+                        console.log(`   Rejection email sent to ${updated.email}`);
+                    }
+                } catch (emailError) {
+                    console.error('   ❌ Status email failed:', emailError.message);
+                    // Don't fail the request if the email fails
+                }
+            }
+
+            return res.json({
+                success: true,
+                message: 'Status updated successfully',
+                data: updated
+            });
+        }
+
+        // ---------- OTHER TYPES (unchanged behavior) ----------
         let Model;
         switch (type) {
-            case 'appointment':
-                Model = Appointment;
-                break;
             case 'contact':
                 Model = Contact;
                 break;
@@ -425,26 +491,10 @@ router.put('/:type/:id/status', async (req, res) => {
                 });
         }
 
-        // Appointments: only real bookings, and only these statuses
-        // (unpaid holds can't be changed from the dashboard)
-        let query = { _id: id };
-        if (type === 'appointment') {
-            if (!VISIBLE_APPOINTMENT_STATUSES.includes(status)) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Invalid appointment status'
-                });
-            }
-            query.status = { $in: VISIBLE_APPOINTMENT_STATUSES };
-        }
-
-        const updated = await Model.findOneAndUpdate(
-            query,
-            {
-                status,
-                ...(type === 'appointment' && status === 'approved' ? { reviewedAt: new Date() } : {})
-            },
-            { new: true }
+        const updated = await Model.findByIdAndUpdate(
+            id,
+            { status },
+            { returnDocument: 'after' }
         );
 
         if (!updated) {

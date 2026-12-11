@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { loadStripe } from "@stripe/stripe-js";
+import { EmbeddedCheckoutProvider, EmbeddedCheckout } from "@stripe/react-stripe-js";
 import {
     FiUser,
     FiPhone,
@@ -18,11 +22,22 @@ import {
     FiAlertCircle,
     FiInfo,
     FiSearch,
-    FiX
+    FiX,
+    FiLock,
+    FiTag
 } from "react-icons/fi";
 import "./AppointmentSection.scss";
+import "./PaymentModal.scss";
 // ===== IMPORT COUNTRY CODES =====
 import { countryCodes, defaultCountry, getCountryByCode } from "../../../Componenents/countryCodes/countryCodes";
+
+// ===== PAYMENT SETTINGS =====
+const API_URL = import.meta.env.VITE_API_URL;
+const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+// loadStripe must be called outside the component
+const stripePromise = STRIPE_KEY ? loadStripe(STRIPE_KEY) : null;
+const PREV_SESSION_KEY = "hks_prev_checkout_session";
+const SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
 const AppointmentSection = () => {
     const [selectedDate, setSelectedDate] = useState("");
@@ -41,6 +56,20 @@ const AppointmentSection = () => {
     const [statusType, setStatusType] = useState(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
+
+    // ===== PAYMENT STATE =====
+    const [priceInfo, setPriceInfo] = useState(null);          // { priceCents, currency, productName }
+    const [priceError, setPriceError] = useState(false);
+    const [couponInput, setCouponInput] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState(null);  // { code, discountAmount, finalAmount }
+    const [couponError, setCouponError] = useState("");
+    const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+    const [checkoutSession, setCheckoutSession] = useState(null); // { clientSecret, sessionId, referenceId, date, time }
+    const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+    const [paymentResult, setPaymentResult] = useState(null);  // { status, data?, message? }
+
+    const [searchParams, setSearchParams] = useSearchParams();
+    const handledSessionRef = useRef(null);
 
     // Get today's date in YYYY-MM-DD format
     const getTodayDate = () => {
@@ -97,6 +126,95 @@ const AppointmentSection = () => {
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isDropdownOpen]);
+
+    // ===== LOAD PRICE FROM BACKEND (no hardcoded price) =====
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch(`${API_URL}/payments/config`);
+                const json = await res.json();
+                if (cancelled) return;
+                if (json.success) {
+                    setPriceInfo(json.data);
+                } else {
+                    setPriceError(true);
+                }
+            } catch (err) {
+                if (!cancelled) setPriceError(true);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    // ===== LOCK PAGE SCROLL WHILE A POPUP IS OPEN =====
+    useEffect(() => {
+        document.body.style.overflow = (isPaymentOpen || paymentResult) ? 'hidden' : '';
+        return () => { document.body.style.overflow = ''; };
+    }, [isPaymentOpen, paymentResult]);
+
+    // ===== WHEN STRIPE SENDS THE CUSTOMER BACK: /contact?session_id=... =====
+    useEffect(() => {
+        const sid = searchParams.get('session_id');
+        if (!sid || handledSessionRef.current === sid) return;
+        handledSessionRef.current = sid;
+
+        // remove session_id from the address so a refresh doesn't show the popup again
+        const next = new URLSearchParams(searchParams);
+        next.delete('session_id');
+        setSearchParams(next, { replace: true });
+
+        checkPaymentResult(sid);
+    }, [searchParams]);
+
+    // Ask the backend what happened with the payment
+    const checkPaymentResult = async (sessionId) => {
+        if (!SESSION_ID_REGEX.test(sessionId)) {
+            setPaymentResult({ status: 'error', message: 'This payment link is not valid.' });
+            return;
+        }
+
+        setPaymentResult({ status: 'loading' });
+
+        try {
+            let data = null;
+
+            // The backend confirms a paid booking itself. We retry a few times just in case.
+            for (let attempt = 0; attempt < 4; attempt++) {
+                const res = await fetch(`${API_URL}/payments/session-status?session_id=${encodeURIComponent(sessionId)}`);
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    throw new Error(json.message || 'Could not check your payment');
+                }
+                data = json.data;
+
+                const paidButNotRecorded =
+                    data.sessionStatus === 'complete' &&
+                    data.paymentStatus === 'paid' &&
+                    !data.paymentRecorded &&
+                    !data.paymentIssue;
+
+                if (!paidButNotRecorded) break;
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+
+            let status = 'failed';
+            if (data.paymentIssue) status = 'issue';
+            else if (data.paymentRecorded) status = 'success';
+            else if (data.sessionStatus === 'complete' && data.paymentStatus === 'paid') status = 'processing';
+
+            if (status !== 'failed') {
+                sessionStorage.removeItem(PREV_SESSION_KEY);
+            }
+
+            setPaymentResult({ status, data });
+        } catch (error) {
+            setPaymentResult({
+                status: 'error',
+                message: 'We could not check your payment status. If you were charged, please contact us.'
+            });
+        }
+    };
 
     // Fetch available slots from API
     const fetchAvailableSlots = async (date) => {
@@ -265,7 +383,65 @@ const AppointmentSection = () => {
         phone: ""
     };
 
-    // Handle form submission with API call
+    // ===== MONEY HELPERS =====
+    const formatMoney = (cents) => {
+        if (!priceInfo) return "";
+        const code = priceInfo.currency.toUpperCase();
+        const amount = new Intl.NumberFormat('en-CA', { style: 'currency', currency: code }).format(cents / 100);
+        return `${amount} ${code}`;
+    };
+
+    const getTotalCents = () => {
+        if (!priceInfo) return 0;
+        return appliedCoupon ? appliedCoupon.finalAmount : priceInfo.priceCents;
+    };
+
+    // ===== COUPON: APPLY / REMOVE =====
+    const handleApplyCoupon = async () => {
+        const code = couponInput.trim();
+        if (!code) {
+            setCouponError('Please enter a coupon code');
+            return;
+        }
+
+        setIsApplyingCoupon(true);
+        setCouponError("");
+
+        try {
+            const res = await fetch(`${API_URL}/payments/validate-coupon`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ couponCode: code })
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.valid) {
+                setAppliedCoupon(null);
+                setCouponError(data.message || 'Invalid or expired coupon code');
+                return;
+            }
+
+            setAppliedCoupon({
+                code: data.code,
+                discountAmount: data.discountAmount,
+                finalAmount: data.finalAmount
+            });
+            setCouponInput(data.code);
+        } catch (error) {
+            setAppliedCoupon(null);
+            setCouponError('Could not check the coupon. Please try again.');
+        } finally {
+            setIsApplyingCoupon(false);
+        }
+    };
+
+    const handleRemoveCoupon = () => {
+        setAppliedCoupon(null);
+        setCouponInput("");
+        setCouponError("");
+    };
+
+    // ===== PAY: hold the slot, then open the payment popup =====
     const handleSubmit = async (values, { resetForm, setFieldError }) => {
         if (!selectedDate) {
             toast.error("Please select a date", {
@@ -290,82 +466,131 @@ const AppointmentSection = () => {
             return;
         }
 
+        if (!priceInfo) {
+            toast.error("The price could not be loaded. Please refresh the page.", {
+                position: "top-right",
+                autoClose: 4000
+            });
+            return;
+        }
+
+        if (!stripePromise) {
+            toast.error("Payments are not available right now. Please contact us.", {
+                position: "top-right",
+                autoClose: 4000
+            });
+            return;
+        }
+
+        // A coupon was typed but not applied
+        if (couponInput.trim() && !appliedCoupon) {
+            setCouponError('Click Apply to use this coupon, or clear the field.');
+            toast.error("Please click Apply for your coupon code, or clear the coupon field.", {
+                position: "top-right",
+                autoClose: 4000
+            });
+            return;
+        }
+
+        if (isPaymentOpen) return;
+
         setIsSubmitting(true);
 
         try {
-            const appointmentData = {
-                ...values,
+            const payload = {
+                name: values.name,
+                email: values.email,
                 phone: getFullPhoneNumber(),
                 date: selectedDate,
                 time: selectedTime,
-                reason: "Financial Consultation",
                 message: ""
             };
 
+            if (appliedCoupon) {
+                payload.couponCode = appliedCoupon.code;
+            }
+
+            // lets the same customer retry without waiting for the old hold to expire
+            const previousSessionId = sessionStorage.getItem(PREV_SESSION_KEY);
+            if (previousSessionId) {
+                payload.previousSessionId = previousSessionId;
+            }
+
             const response = await fetch(
-                `${import.meta.env.VITE_API_URL}/appointments/book`,
+                `${API_URL}/payments/create-checkout-session`,
                 {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify(appointmentData)
+                    body: JSON.stringify(payload)
                 }
             );
 
             const data = await response.json();
 
-            if (!response.ok) {
-                throw new Error(data.message || 'Failed to book appointment');
+            if (!response.ok || !data.success) {
+                // slot taken: refresh the list so the customer sees the real availability
+                if (response.status === 409 && selectedDate) {
+                    fetchAvailableSlots(selectedDate);
+                }
+                throw new Error(data.message || 'Could not start the payment');
             }
 
-            if (data.success) {
-                toast.dismiss();
-                toast.success(
-                    `Thank you! We'll review your request and update you shortly.`,
-                    {
-                        position: "top-right",
-                        autoClose: 5000,
-                        hideProgressBar: false,
-                        closeOnClick: true,
-                        pauseOnHover: true,
-                        draggable: true,
-                        progress: undefined,
-                    }
-                );
+            sessionStorage.setItem(PREV_SESSION_KEY, data.sessionId);
 
-                showStatusMessage(
-                    "Thank you! We'll review your request and update you shortly.",
-                    'success'
-                );
-
-                resetForm();
-                setPhoneNumber("");
-                setSelectedCountry(defaultCountry.code);
-                setSelectedDate("");
-                setSelectedTime(null);
-                setBookedSlots([]);
-                setAvailableSlots([]);
-                setAllSlots([]);
-                // Note: status message is intentionally left showing here — it
-                // auto-hides itself after 7s via the timeout inside showStatusMessage.
-            } else {
-                throw new Error(data.message || 'Booking failed');
-            }
+            setCheckoutSession({
+                clientSecret: data.clientSecret,
+                sessionId: data.sessionId,
+                referenceId: data.referenceId,
+                date: selectedDate,
+                time: selectedTime
+            });
+            setIsPaymentOpen(true);
         } catch (error) {
             toast.dismiss();
-            toast.error(error.message || 'Failed to book appointment. Please try again.', {
+            toast.error(error.message || 'Could not start the payment. Please try again.', {
                 position: "top-right",
                 autoClose: 5000
             });
 
             showStatusMessage(
-                error.message || 'Failed to book appointment. Please try again.',
+                error.message || 'Could not start the payment. Please try again.',
                 'error'
             );
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    // Stripe asks for the client secret once per payment popup
+    const fetchClientSecret = useCallback(
+        () => Promise.resolve(checkoutSession?.clientSecret),
+        [checkoutSession?.clientSecret]
+    );
+
+    // Customer closed the payment popup without paying: free the slot
+    const closePaymentModal = async () => {
+        const session = checkoutSession;
+        setIsPaymentOpen(false);
+        setCheckoutSession(null);
+
+        if (session?.sessionId) {
+            try {
+                await fetch(`${API_URL}/payments/cancel-hold`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: session.sessionId })
+                });
+            } catch (error) {
+                // not a problem: the hold also expires by itself
+            }
+            if (selectedDate) fetchAvailableSlots(selectedDate);
+        }
+    };
+
+    const closeResultModal = () => {
+        setPaymentResult(null);
     };
 
     const formatDate = (dateString) => {
@@ -432,6 +657,42 @@ const AppointmentSection = () => {
         return "All the time slots alloted in ADT or AST time zone.";
     };
 
+    // Text and icon for the result popup
+    const getResultContent = (result) => {
+        switch (result.status) {
+            case 'success':
+                return {
+                    icon: <FiCheckCircle />,
+                    title: 'Appointment Requested!',
+                    text: "Thank you! Your payment was received and your appointment request has been submitted. We'll review it and email you shortly."
+                };
+            case 'issue':
+                return {
+                    icon: <FiAlertCircle />,
+                    title: 'Payment Received, Slot Unavailable',
+                    text: "We received your payment, but we couldn't reserve your time slot. Our team has been notified and will contact you shortly. Please keep your reference ID."
+                };
+            case 'processing':
+                return {
+                    icon: <FiClock />,
+                    title: 'Payment Received',
+                    text: "Your payment was received and your booking is being confirmed. You will get an email shortly. If you don't, please contact us with your reference ID."
+                };
+            case 'failed':
+                return {
+                    icon: <FiXCircle />,
+                    title: 'Payment Not Completed',
+                    text: "Your payment was not completed, so your appointment was not booked. Please select a time slot and try again."
+                };
+            default:
+                return {
+                    icon: <FiXCircle />,
+                    title: 'Could Not Check Payment',
+                    text: result.message || "We could not check your payment status. If you were charged, please contact us."
+                };
+        }
+    };
+
     // Filter countries based on search
     const filteredCountries = countryCodes.filter(country =>
         country.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -472,7 +733,7 @@ const AppointmentSection = () => {
                         Book Appointment
                     </motion.span>
                     <motion.h2 variants={{ hidden: { opacity: 0, y: 30 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6 } } }}>
-                        Schedule Your Free <span>Financial Consultation</span>
+                        Schedule Your <span>Financial Consultation</span>
                     </motion.h2>
                     <motion.p variants={{ hidden: { opacity: 0, y: 30 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6 } } }}>
                         Select a convenient time for<span className="mobile-br"><br /></span> your personalized financial<span className="mobile-br"><br /></span> planning session.
@@ -787,6 +1048,89 @@ const AppointmentSection = () => {
                                 </motion.div>
                             )}
 
+                            {/* ===== PRICE + COUPON ===== */}
+                            <div className="pay-summary">
+                                <h4 className="pay-summary-title">
+                                    <FiLock /> Payment Summary
+                                </h4>
+
+                                {priceInfo ? (
+                                    <>
+                                        <div className="pay-row">
+                                            <span>Consultation fee</span>
+                                            <span>{formatMoney(priceInfo.priceCents)}</span>
+                                        </div>
+
+                                        {appliedCoupon && (
+                                            <div className="pay-row pay-discount">
+                                                <span>Coupon ({appliedCoupon.code})</span>
+                                                <span>- {formatMoney(appliedCoupon.discountAmount)}</span>
+                                            </div>
+                                        )}
+
+                                        <div className="pay-row pay-total">
+                                            <span>Total</span>
+                                            <span>{formatMoney(getTotalCents())}</span>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="pay-row pay-muted">
+                                        {priceError ? 'Price could not be loaded. Please refresh the page.' : 'Loading price...'}
+                                    </div>
+                                )}
+
+                                <div className="pay-coupon">
+                                    <label htmlFor="coupon-code">
+                                        <FiTag /> Have a coupon code?
+                                    </label>
+                                    <div className="pay-coupon-row">
+                                        <input
+                                            type="text"
+                                            id="coupon-code"
+                                            placeholder="Enter coupon code"
+                                            value={couponInput}
+                                            disabled={!!appliedCoupon || isApplyingCoupon}
+                                            maxLength={50}
+                                            onChange={(e) => {
+                                                setCouponInput(e.target.value.toUpperCase());
+                                                if (couponError) setCouponError("");
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    if (!appliedCoupon) handleApplyCoupon();
+                                                }
+                                            }}
+                                            className={couponError ? 'error' : ''}
+                                        />
+                                        {appliedCoupon ? (
+                                            <button type="button" className="pay-coupon-btn remove" onClick={handleRemoveCoupon}>
+                                                Remove
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="pay-coupon-btn"
+                                                onClick={handleApplyCoupon}
+                                                disabled={isApplyingCoupon || !couponInput.trim()}
+                                            >
+                                                {isApplyingCoupon ? 'Checking...' : 'Apply'}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {couponError && <div className="pay-coupon-error">{couponError}</div>}
+                                    {appliedCoupon && (
+                                        <div className="pay-coupon-success">
+                                            <FiCheckCircle /> Coupon applied
+                                        </div>
+                                    )}
+                                </div>
+
+                                <p className="pay-note">
+                                    <FiInfo /> Payment is non-refundable once the booking is submitted.
+                                </p>
+                            </div>
+
                             {/* Submit Button */}
                             <motion.button
                                 type="button"
@@ -811,12 +1155,12 @@ const AppointmentSection = () => {
                                 }}
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.98 }}
-                                disabled={isSubmitting || !selectedDate || !selectedTime || isOff}
+                                disabled={isSubmitting || !selectedDate || !selectedTime || isOff || !priceInfo}
                             >
                                 {isSubmitting ? (
-                                    <><FiLoader className="submit-spinner" /> Submitting...</>
+                                    <><FiLoader className="submit-spinner" /> Preparing payment...</>
                                 ) : (
-                                    "Request Appointment"
+                                    "Pay & Request Appointment"
                                 )}
                                 <span><FiArrowRight /></span>
                             </motion.button>
@@ -871,6 +1215,117 @@ const AppointmentSection = () => {
                     </motion.div>
                 </div>
             </motion.section>
+
+            {/* ===== POPUPS (rendered on top of the whole page) ===== */}
+            {createPortal(
+                <>
+                    {/* PAYMENT POPUP (Stripe embedded form) */}
+                    <AnimatePresence>
+                        {isPaymentOpen && checkoutSession && stripePromise && (
+                            <motion.div
+                                className="pay-overlay"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                            >
+                                <motion.div
+                                    className="pay-modal"
+                                    role="dialog"
+                                    aria-modal="true"
+                                    aria-label="Secure payment"
+                                    initial={{ opacity: 0, y: 30, scale: 0.98 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 20 }}
+                                    transition={{ duration: 0.25 }}
+                                >
+                                    <div className="pay-modal-header">
+                                        <div className="pay-modal-title">
+                                            <h3><FiLock /> Secure Payment</h3>
+                                            <p>
+                                                {formatDate(checkoutSession.date)} &middot; {getTimeRange(checkoutSession.time)}
+                                            </p>
+                                            <p className="pay-modal-hold">Your time slot is held while you pay.</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="pay-close-btn"
+                                            onClick={closePaymentModal}
+                                            aria-label="Close payment window"
+                                        >
+                                            <FiX />
+                                        </button>
+                                    </div>
+
+                                    <div className="pay-modal-body">
+                                        <EmbeddedCheckoutProvider
+                                            key={checkoutSession.sessionId}
+                                            stripe={stripePromise}
+                                            options={{ fetchClientSecret }}
+                                        >
+                                            <EmbeddedCheckout />
+                                        </EmbeddedCheckoutProvider>
+                                    </div>
+                                </motion.div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    {/* RESULT POPUP (after Stripe sends the customer back) */}
+                    <AnimatePresence>
+                        {paymentResult && (
+                            <motion.div
+                                className="pay-overlay"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                            >
+                                <motion.div
+                                    className={`pay-modal pay-result pay-result-${paymentResult.status}`}
+                                    role="dialog"
+                                    aria-modal="true"
+                                    initial={{ opacity: 0, y: 30, scale: 0.98 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 20 }}
+                                    transition={{ duration: 0.25 }}
+                                >
+                                    {paymentResult.status === 'loading' ? (
+                                        <div className="pay-result-body">
+                                            <div className="pay-result-icon loading"><FiLoader className="spinner" /></div>
+                                            <h3>Checking your payment...</h3>
+                                            <p>Please wait a moment.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="pay-result-body">
+                                            <div className="pay-result-icon">
+                                                {getResultContent(paymentResult).icon}
+                                            </div>
+                                            <h3>{getResultContent(paymentResult).title}</h3>
+                                            <p>{getResultContent(paymentResult).text}</p>
+
+                                            {paymentResult.data?.referenceId && (
+                                                <div className="pay-result-details">
+                                                    <div><span>Reference ID</span><strong>{paymentResult.data.referenceId}</strong></div>
+                                                    {paymentResult.data.date && (
+                                                        <div><span>Date</span><strong>{formatDate(paymentResult.data.date)}</strong></div>
+                                                    )}
+                                                    {paymentResult.data.time && (
+                                                        <div><span>Time</span><strong>{getTimeRange(paymentResult.data.time)}</strong></div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            <button type="button" className="pay-result-btn" onClick={closeResultModal}>
+                                                {paymentResult.status === 'failed' ? 'Try Again' : 'Close'}
+                                            </button>
+                                        </div>
+                                    )}
+                                </motion.div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </>,
+                document.body
+            )}
         </>
     );
 };

@@ -4,10 +4,12 @@ const { body, validationResult } = require('express-validator');
 const { stripe, paymentConfig } = require('../config/stripe');
 const Appointment = require('../models/AppointmentSchema');
 const { DailySchedule, ALL_TIME_SLOTS } = require('../models/DailySchedule');
-const { releaseExpiredHolds } = require('../utils/holds');
+const { releaseHold, releaseExpiredHolds } = require('../utils/holds');
+const { confirmPaymentFromSession } = require('../utils/confirmPayment');
 
 const EMBEDDED_UI_MODE = process.env.STRIPE_EMBEDDED_UI_MODE || 'embedded_page';
 const MIN_CHARGE_CENTS = 50; // Stripe minimum for CAD
+const SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
 // ============================================
 // HELPER: check a coupon code with Stripe
@@ -63,6 +65,21 @@ async function checkPromoCode(rawCode) {
 }
 
 // ============================================
+// ROUTE 0: GET /payments/config
+// The frontend shows the price from here (no hardcoded price)
+// ============================================
+router.get('/config', (req, res) => {
+    res.json({
+        success: true,
+        data: {
+            priceCents: paymentConfig.priceCents,
+            currency: paymentConfig.currency,
+            productName: paymentConfig.productName
+        }
+    });
+});
+
+// ============================================
 // ROUTE 1: POST /payments/validate-coupon  (Apply button)
 // ============================================
 router.post(
@@ -107,7 +124,8 @@ const validateBooking = [
     body('date').notEmpty().withMessage('Date is required').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be in YYYY-MM-DD format'),
     body('time').trim().notEmpty().withMessage('Time is required').isIn(ALL_TIME_SLOTS).withMessage('Invalid time slot'),
     body('message').optional().trim().isLength({ max: 500 }).withMessage('Message cannot exceed 500 characters'),
-    body('couponCode').optional({ values: 'falsy' }).trim().isLength({ max: 50 })
+    body('couponCode').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
+    body('previousSessionId').optional({ values: 'falsy' }).trim().matches(SESSION_ID_REGEX).withMessage('Invalid previous session')
 ];
 
 router.post('/create-checkout-session', validateBooking, async (req, res) => {
@@ -117,8 +135,8 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
             return res.status(400).json({ success: false, errors: errors.array(), message: errors.array()[0].msg });
         }
 
-        const { name, email, phone, date, time, message, couponCode } = req.body;
-        const { priceCents, currency, productName, clientUrl } = paymentConfig;
+        const { name, email, phone, date, time, message, couponCode, previousSessionId } = req.body;
+        const { priceCents, currency, productName, clientUrl, returnPath } = paymentConfig;
 
         // 1. Not a past date
         const todayStr = new Date().toISOString().split('T')[0];
@@ -150,10 +168,22 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
             }
         }
 
-        // 4. Free this slot if an old unpaid hold has expired
+        // 4. The customer's OWN earlier unpaid attempt (needs the secret session id AND the same email).
+        //    This lets them try again without waiting for the old hold to expire.
+        if (previousSessionId) {
+            const previous = await Appointment.findOne({
+                stripeSessionId: previousSessionId,
+                status: 'awaiting_payment',
+                paymentStatus: 'unpaid',
+                email
+            });
+            if (previous) await releaseHold(previous);
+        }
+
+        // 5. Free this slot if an old unpaid hold has expired
         await releaseExpiredHolds({ date, time });
 
-        // 5. HOLD the slot (the unique index stops double booking)
+        // 6. HOLD the slot (the unique index stops double booking)
         // Stripe needs expires_at to be at least 30 min ahead, so add a small buffer
         const holdMinutes = Math.max(paymentConfig.holdMinutes, 30);
         const expiresAtSec = Math.floor(Date.now() / 1000) + holdMinutes * 60 + 60;
@@ -183,7 +213,7 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
             throw err;
         }
 
-        // 6. Create the embedded Checkout session
+        // 7. Create the embedded Checkout session
         try {
             const session = await stripe.checkout.sessions.create({
                 ui_mode: EMBEDDED_UI_MODE,
@@ -212,7 +242,7 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
                     }
                 },
                 expires_at: expiresAtSec,
-                return_url: `${clientUrl}/booking-complete?session_id={CHECKOUT_SESSION_ID}`
+                return_url: `${clientUrl}${returnPath}?session_id={CHECKOUT_SESSION_ID}`
             });
 
             appointment.stripeSessionId = session.id;
@@ -223,6 +253,7 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
             return res.status(201).json({
                 success: true,
                 clientSecret: session.client_secret,
+                sessionId: session.id,
                 referenceId: appointment.referenceId,
                 amount: {
                     currency,
@@ -244,19 +275,68 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
 });
 
 // ============================================
-// ROUTE 3: GET /payments/session-status?session_id=cs_test_...
-// Read-only. The WEBHOOK confirms the payment, not this route.
+// ROUTE 3: POST /payments/cancel-hold
+// Called when the customer closes the payment popup without paying.
+// Needs the secret session id that only that customer received.
+// ============================================
+router.post(
+    '/cancel-hold',
+    [body('sessionId').trim().matches(SESSION_ID_REGEX).withMessage('Invalid session id')],
+    async (req, res) => {
+        try {
+            const errors = validationResult(req);
+            if (!errors.isEmpty()) {
+                return res.status(400).json({ success: false, message: errors.array()[0].msg });
+            }
+
+            const appointment = await Appointment.findOne({
+                stripeSessionId: req.body.sessionId,
+                status: 'awaiting_payment',
+                paymentStatus: 'unpaid'
+            });
+
+            // Nothing to release (already expired, or already paid)
+            if (!appointment) {
+                return res.json({ success: true, released: false });
+            }
+
+            const released = await releaseHold(appointment);
+            res.json({ success: true, released });
+        } catch (error) {
+            console.error('❌ cancel-hold error:', error.message);
+            res.status(500).json({ success: false, message: 'Could not release the slot' });
+        }
+    }
+);
+
+// ============================================
+// ROUTE 4: GET /payments/session-status?session_id=cs_test_...
+// Also the SAFETY NET: if Stripe says the session is paid but the booking
+// is still unconfirmed (webhook lost or late), confirm it here.
+// Uses the same function as the webhook, so nothing is done twice.
 // ============================================
 router.get('/session-status', async (req, res) => {
     try {
         const { session_id } = req.query;
-        if (!session_id || !/^cs_/.test(session_id)) {
+        if (!session_id || !SESSION_ID_REGEX.test(session_id)) {
             return res.status(400).json({ success: false, message: 'Invalid session id' });
         }
 
         const session = await stripe.checkout.sessions.retrieve(session_id);
-        const appointment = await Appointment.findOne({ stripeSessionId: session_id })
-            .select('referenceId status paymentStatus date time');
+
+        // Safety net: only when Stripe itself says the payment is complete and paid
+        if (session.status === 'complete' && session.payment_status === 'paid') {
+            try {
+                await confirmPaymentFromSession(session);
+            } catch (confirmErr) {
+                console.error('❌ Safety-net confirm failed:', confirmErr.message);
+            }
+        }
+
+        const appointmentId = session.metadata?.appointmentId;
+        const appointment = appointmentId
+            ? await Appointment.findById(appointmentId).select('referenceId status paymentStatus date time')
+            : await Appointment.findOne({ stripeSessionId: session_id }).select('referenceId status paymentStatus date time');
 
         res.json({
             success: true,
@@ -265,7 +345,11 @@ router.get('/session-status', async (req, res) => {
                 paymentStatus: session.payment_status,  // paid | unpaid
                 referenceId: appointment?.referenceId || null,
                 appointmentStatus: appointment?.status || null,
-                paymentRecorded: appointment?.paymentStatus === 'paid'
+                date: appointment?.date || null,
+                time: appointment?.time || null,
+                paymentRecorded: appointment?.paymentStatus === 'paid',
+                // true = customer paid but the slot could not be given (needs manual refund)
+                paymentIssue: appointment?.paymentStatus === 'refund_needed'
             }
         });
     } catch (error) {
