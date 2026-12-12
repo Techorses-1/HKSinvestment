@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import {
@@ -28,7 +29,17 @@ import {
 } from 'react-icons/fi';
 import './AdminAppointments.scss';
 
+const REFUND_STATUS_LABELS = {
+    succeeded: 'Succeeded',
+    pending: 'Pending',
+    requires_action: 'Needs action',
+    failed: 'Failed',
+    canceled: 'Canceled'
+};
+
 const AdminAppointments = () => {
+    const navigate = useNavigate();
+
     // State
     const [appointments, setAppointments] = useState([]);
     const [stats, setStats] = useState({
@@ -178,6 +189,13 @@ const AdminAppointments = () => {
         fetchAppointments();
     }, [filters.status, filters.search, dateFilter.from, dateFilter.to, pagination.page]);
 
+    // Money that can still be refunded for this booking (in cents)
+    const getRemainingRefundable = (appointment) => {
+        if (!['paid', 'partially_refunded', 'refund_needed'].includes(appointment.paymentStatus)) return 0;
+        if (typeof appointment.remainingRefundable === 'number') return appointment.remainingRefundable;
+        return Math.max(0, (appointment.amountPaid || 0) - (appointment.amountRefunded || 0));
+    };
+
     // Handle approve click
     const handleApproveClick = (appointment) => {
         setConfirmAction({
@@ -193,16 +211,16 @@ const AdminAppointments = () => {
 
     // Handle reject click
     const handleRejectClick = (appointment) => {
+        const remaining = getRemainingRefundable(appointment);
+
         setConfirmAction({
             type: 'reject',
             id: appointment.id,
             name: appointment.name,
             date: appointment.date,
             time: appointment.time,
-            // shown in the reject popup so the admin knows the customer already paid
-            paymentNote: appointment.paymentStatus === 'paid'
-                ? formatMoney(appointment.amountPaid, appointment.currency)
-                : ''
+            // shown in the reject popup so the admin knows the customer paid online
+            paymentNote: remaining > 0 ? formatMoney(remaining, appointment.currency) : ''
         });
         setShowRejectionInput(true);
         setShowConfirmModal(true);
@@ -234,6 +252,19 @@ const AdminAppointments = () => {
 
             if (data.success) {
                 toast.success(data.message);
+
+                // A paid booking was rejected: remind the admin that the refund is a separate step
+                if (
+                    confirmAction.type === 'reject' &&
+                    data.data &&
+                    ['paid', 'partially_refunded', 'refund_needed'].includes(data.data.paymentStatus) &&
+                    data.data.remainingRefundable > 0
+                ) {
+                    toast.info('The customer was told a refund will follow. Issue it from the Refunds page.', {
+                        autoClose: 8000
+                    });
+                }
+
                 await fetchAppointments();
                 await fetchStats();
             } else {
@@ -316,6 +347,8 @@ const AdminAppointments = () => {
         return `${((cents || 0) / 100).toFixed(2)} ${code}`;
     };
 
+    const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : '');
+
     // Get status badge
     const getStatusBadge = (status) => {
         switch (status) {
@@ -339,6 +372,8 @@ const AdminAppointments = () => {
         switch (paymentStatus) {
             case 'paid':
                 return <span className="payment-badge paid"><FiCheckCircle /> Paid</span>;
+            case 'partially_refunded':
+                return <span className="payment-badge partially-refunded"><FiRotateCcw /> Partly refunded</span>;
             case 'refund_needed':
                 return <span className="payment-badge refund-needed"><FiAlertTriangle /> Refund needed</span>;
             case 'refunded':
@@ -352,7 +387,7 @@ const AdminAppointments = () => {
     };
 
     const hasPaymentAmount = (paymentStatus) =>
-        ['paid', 'refund_needed', 'refunded'].includes(paymentStatus);
+        ['paid', 'partially_refunded', 'refund_needed', 'refunded'].includes(paymentStatus);
 
     return (
         <>
@@ -623,6 +658,11 @@ const AdminAppointments = () => {
                                                                 <FiCreditCard /> {formatMoney(appointment.amountPaid, appointment.currency)}
                                                             </span>
                                                         )}
+                                                        {appointment.amountRefunded > 0 && (
+                                                            <span className="payment-refunded">
+                                                                <FiRotateCcw /> Refunded {formatMoney(appointment.amountRefunded, appointment.currency)}
+                                                            </span>
+                                                        )}
                                                         {appointment.couponCode && (
                                                             <span className="payment-coupon">
                                                                 <FiTag /> {appointment.couponCode}
@@ -777,7 +817,7 @@ const AdminAppointments = () => {
                                                     <strong>Refund needed</strong>
                                                     <p>
                                                         This customer paid, but their time slot could not be given.
-                                                        Refund the payment in Stripe and contact the customer.
+                                                        Issue the refund from the Refunds page and contact the customer.
                                                     </p>
                                                 </div>
                                             </div>
@@ -814,7 +854,7 @@ const AdminAppointments = () => {
                                                     <div className="detail-row">
                                                         <span className="detail-label">Paid at:</span>
                                                         <span className="detail-value">
-                                                            {new Date(selectedAppointment.paidAt).toLocaleString()}
+                                                            {formatDateTime(selectedAppointment.paidAt)}
                                                         </span>
                                                     </div>
                                                 )}
@@ -824,6 +864,56 @@ const AdminAppointments = () => {
                                                         <span className="detail-value">{selectedAppointment.stripePaymentIntentId}</span>
                                                     </div>
                                                 )}
+
+                                                {/* ===== REFUND INFORMATION ===== */}
+                                                <div className="detail-row">
+                                                    <span className="detail-label"><FiRotateCcw /> Refunded so far:</span>
+                                                    <span className="detail-value">
+                                                        {formatMoney(selectedAppointment.amountRefunded || 0, selectedAppointment.currency)}
+                                                    </span>
+                                                </div>
+                                                <div className="detail-row">
+                                                    <span className="detail-label">Can still be refunded:</span>
+                                                    <span className="detail-value">
+                                                        {formatMoney(getRemainingRefundable(selectedAppointment), selectedAppointment.currency)}
+                                                    </span>
+                                                </div>
+
+                                                {(selectedAppointment.refunds || []).length > 0 ? (
+                                                    <div className="appt-refund-list">
+                                                        {selectedAppointment.refunds.map((r) => (
+                                                            <div className="appt-refund-item" key={r.id}>
+                                                                <div className="appt-refund-top">
+                                                                    <strong>{formatMoney(r.amount, r.currency || selectedAppointment.currency)}</strong>
+                                                                    <span className={`appt-refund-status ${r.status}`}>
+                                                                        {REFUND_STATUS_LABELS[r.status] || r.status}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="appt-refund-meta">
+                                                                    <span>{formatDateTime(r.createdAt)}</span>
+                                                                    <span>
+                                                                        {r.source === 'stripe_dashboard' ? 'Stripe dashboard' : 'Admin panel'}
+                                                                        {r.refundedBy ? ` · ${r.refundedBy}` : ''}
+                                                                    </span>
+                                                                </div>
+                                                                {r.reason && <p className="appt-refund-reason">{r.reason}</p>}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="appt-refund-empty">No refunds yet.</p>
+                                                )}
+
+                                                {getRemainingRefundable(selectedAppointment) > 0 &&
+                                                    selectedAppointment.status !== 'pending' && (
+                                                        <button
+                                                            type="button"
+                                                            className="refund-link-btn"
+                                                            onClick={() => navigate('/admin-portal/refunds')}
+                                                        >
+                                                            <FiRotateCcw /> Open Refunds page
+                                                        </button>
+                                                    )}
                                             </>
                                         )}
                                     </div>
@@ -930,9 +1020,9 @@ const AdminAppointments = () => {
                                         <div className="reject-payment-note">
                                             <FiAlertTriangle />
                                             <p>
-                                                This customer already paid <strong>{confirmAction.paymentNote}</strong>.
-                                                Rejecting does not refund the payment. If a refund is agreed with the customer,
-                                                issue it in Stripe.
+                                                This customer paid online (<strong>{confirmAction.paymentNote}</strong> can be refunded).
+                                                Rejecting does not refund automatically. The customer will be emailed that a refund
+                                                will follow. Issue the refund from the Refunds page.
                                             </p>
                                         </div>
                                     )}

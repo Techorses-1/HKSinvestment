@@ -347,7 +347,8 @@ router.get('/session-status', async (req, res) => {
                 appointmentStatus: appointment?.status || null,
                 date: appointment?.date || null,
                 time: appointment?.time || null,
-                paymentRecorded: appointment?.paymentStatus === 'paid',
+                // CHANGED: a payment that was later (partly) refunded still counts as recorded
+                paymentRecorded: ['paid', 'partially_refunded', 'refunded'].includes(appointment?.paymentStatus),
                 // true = customer paid but the slot could not be given (needs manual refund)
                 paymentIssue: appointment?.paymentStatus === 'refund_needed'
             }

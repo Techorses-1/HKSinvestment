@@ -54,6 +54,7 @@ const reviewRoutes = require('./routes/review');
 
 
 const paymentRoutes = require('./routes/payments');
+const adminRefundRoutes = require('./routes/adminRefunds');
 
 
 
@@ -74,6 +75,7 @@ app.use('/review', reviewRoutes);
 
 
 app.use('/payments', paymentRoutes);
+app.use('/admin/refunds', adminRefundRoutes);
 
 
 

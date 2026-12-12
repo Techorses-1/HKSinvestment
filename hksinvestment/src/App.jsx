@@ -20,6 +20,7 @@ import ProtectedAdminRoute, { GuestAdminRoute } from "./Pages/Admin/ProtectedAdm
 // import AdminSchedule from "./Pages/Admin/AdminAppointsments/AdminSchedule";
 // import SmoothCursor from "./Componenents/Cursor/SmoothCursor"
 import NotFound from "./Pages/404/NotFound";
+import AdminRefunds from "./Pages/Admin/AdminRefunds/AdminRefunds";
 
 function AppLayout() {
   const location = useLocation();
@@ -65,6 +66,7 @@ function AppLayout() {
           <Route path="career" element={<AdminCareer />} />
           <Route path="schedule" element={<AdminSchedule />} />
           <Route path="appointments" element={<AdminAppointments />} />
+          <Route path="refunds" element={<AdminRefunds />} />
         </Route>
 
         {/* 404 route - this will catch /admin and any other undefined routes */}

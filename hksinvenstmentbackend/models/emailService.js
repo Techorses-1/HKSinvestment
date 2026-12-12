@@ -29,7 +29,7 @@ const getAdminEmails = () => {
 const BASE_URL = 'https://hksinvestment.com';
 
 // ============================================
-// PAYMENT HELPERS (used by the admin and thank-you emails)
+// PAYMENT HELPERS (used by the admin, thank-you and rejection emails)
 // ============================================
 const escapeHtml = (value) =>
     String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -52,6 +52,30 @@ const paymentRowsHtml = (appointment, { showPaymentId = false } = {}) => {
                             <p style="margin: 10px 0;"><strong>Payment:</strong> <span style="background: #27ae60; color: white; padding: 4px 12px; border-radius: 20px;">PAID</span> ${escapeHtml(paid)}</p>
                             ${appointment.couponCode ? `<p style="margin: 10px 0;"><strong>Coupon:</strong> ${escapeHtml(appointment.couponCode)}${discount ? ` (discount ${escapeHtml(discount)})` : ''}</p>` : ''}
                             ${showPaymentId && appointment.stripePaymentIntentId ? `<p style="margin: 10px 0;"><strong>Stripe payment ID:</strong> ${escapeHtml(appointment.stripePaymentIntentId)}</p>` : ''}
+    `;
+};
+
+// Refund paragraph for the rejection email.
+// Shown only when the booking was paid online and something is still left to refund.
+const refundNoticeHtml = (appointment) => {
+    if (!['paid', 'partially_refunded', 'refund_needed'].includes(appointment.paymentStatus)) return '';
+
+    const remaining = (appointment.amountPaid || 0) - (appointment.amountRefunded || 0);
+    if (remaining <= 0) return '';
+
+    // Confirm this wording with the client
+    const timing = process.env.REFUND_TIMING_TEXT || '5 to 10 business days';
+
+    return `
+                        <div style="background: #e8f4fd; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #3498db;">
+                            <h4 style="color: #2c6fa5; margin-top: 0;">💳 Your Refund</h4>
+                            <p style="color: #555; margin: 0 0 8px; line-height: 1.6;">
+                                A refund of <strong>${escapeHtml(formatCents(remaining, appointment.currency))}</strong> will be started shortly. We will email you again once it has been issued.
+                            </p>
+                            <p style="color: #555; margin: 0; line-height: 1.6;">
+                                After that, it can take ${escapeHtml(timing)} to appear on your statement, depending on your bank.
+                            </p>
+                        </div>
     `;
 };
 
@@ -219,6 +243,8 @@ exports.sendRejectionEmail = async (appointment) => {
                             <p style="margin: 10px 0;"><strong>Requested Date:</strong> ${new Date(appointment.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
                             <p style="margin: 10px 0;"><strong>Requested Time:</strong> ${appointment.time} - ${parseInt(appointment.time.split(':')[0]) + 1}:00</p>
                         </div>
+
+                        ${refundNoticeHtml(appointment)}
                         
                         <div style="background: #fff3cd; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #ffc107;">
                             <h4 style="color: #856404; margin-top: 0;">📅 What's Next:</h4>

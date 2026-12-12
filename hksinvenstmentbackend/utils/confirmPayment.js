@@ -21,7 +21,7 @@ async function markRefundNeeded(appointmentId, session, reason) {
     const flagged = await Appointment.findOneAndUpdate(
         {
             _id: appointmentId,
-            paymentStatus: { $nin: ['paid', 'refund_needed', 'refunded'] }
+            paymentStatus: { $nin: ['paid', 'partially_refunded', 'refund_needed', 'refunded'] } // CHANGED
         },
         { $set: { ...paidFields(session), paymentStatus: 'refund_needed' } },
         { returnDocument: 'after' }
@@ -71,8 +71,8 @@ async function confirmPaymentFromSession(session) {
         return { result: 'ignored' };
     }
 
-    // Already handled earlier (webhook or safety net)
-    if (appointment.paymentStatus === 'paid') {
+    // Already handled earlier (webhook or safety net), possibly partly refunded since
+    if (['paid', 'partially_refunded'].includes(appointment.paymentStatus)) { // CHANGED
         return { result: 'already_confirmed', appointment };
     }
     if (appointment.paymentStatus === 'refund_needed' || appointment.paymentStatus === 'refunded') {
@@ -85,7 +85,7 @@ async function confirmPaymentFromSession(session) {
         updated = await Appointment.findOneAndUpdate(
             {
                 _id: appointmentId,
-                paymentStatus: { $ne: 'paid' },
+                paymentStatus: { $nin: ['paid', 'partially_refunded', 'refund_needed', 'refunded'] }, // CHANGED
                 status: { $in: ['awaiting_payment', 'expired'] }
             },
             { $set: { ...paidFields(session), status: 'pending' }, $unset: { holdExpiresAt: '' } },
@@ -103,7 +103,7 @@ async function confirmPaymentFromSession(session) {
     if (!updated) {
         // Another caller may have just confirmed it at the same moment
         const latest = await Appointment.findById(appointmentId);
-        if (latest && latest.paymentStatus === 'paid') {
+        if (latest && ['paid', 'partially_refunded'].includes(latest.paymentStatus)) { // CHANGED
             return { result: 'already_confirmed', appointment: latest };
         }
         if (latest && latest.paymentStatus === 'refund_needed') {

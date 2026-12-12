@@ -4,6 +4,28 @@ const { ALL_TIME_SLOTS } = require('./DailySchedule');
 // Statuses that keep a slot locked (nobody else can take it)
 const SLOT_LOCKING_STATUSES = ['awaiting_payment', 'pending', 'approved'];
 
+// One refund (money given back to the customer)
+const RefundSchema = new mongoose.Schema({
+    stripeRefundId: { type: String, trim: true },
+    amount: { type: Number, required: true },          // in cents
+    currency: { type: String, lowercase: true, trim: true },
+    reason: { type: String, trim: true, maxlength: 400 },
+    source: {
+        type: String,
+        enum: ['admin_panel', 'stripe_dashboard'],
+        default: 'admin_panel'
+    },
+    refundedBy: { type: String, trim: true },
+    status: {
+        type: String,
+        enum: ['pending', 'requires_action', 'succeeded', 'failed', 'canceled'],
+        default: 'pending'
+    },
+    failureReason: { type: String, trim: true },
+    emailSent: { type: Boolean, default: false },
+    createdAt: { type: Date, default: Date.now }
+});
+
 const AppointmentSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -59,9 +81,11 @@ const AppointmentSchema = new mongoose.Schema({
     },
 
     // ===== PAYMENT FIELDS =====
+    // partially_refunded = some money given back, some kept
+    // refunded           = everything given back
     paymentStatus: {
         type: String,
-        enum: ['unpaid', 'paid', 'refund_needed', 'refunded', 'not_required'],
+        enum: ['unpaid', 'paid', 'partially_refunded', 'refund_needed', 'refunded', 'not_required'],
         default: 'unpaid'
     },
     stripeSessionId: { type: String, trim: true },
@@ -73,6 +97,12 @@ const AppointmentSchema = new mongoose.Schema({
     holdExpiresAt: { type: Date },
     paidAt: { type: Date },
     // ==========================
+
+    // ===== REFUND FIELDS =====
+    amountRefunded: { type: Number, default: 0 },  // in cents, always kept in sync with "refunds"
+    refunds: { type: [RefundSchema], default: [] },
+    refundRev: { type: Number, default: 0 },       // guards against two changes at the same moment
+    // =========================
 
     bookedByAdmin: {
         type: Boolean,
@@ -112,6 +142,9 @@ AppointmentSchema.index(
 
 // For the cleanup job (finds expired holds fast)
 AppointmentSchema.index({ status: 1, holdExpiresAt: 1 });
+
+// For the refund webhook (finds a booking by its Stripe payment)
+AppointmentSchema.index({ stripePaymentIntentId: 1 });
 
 // Virtual for formatted time range
 AppointmentSchema.virtual('timeRange').get(function () {

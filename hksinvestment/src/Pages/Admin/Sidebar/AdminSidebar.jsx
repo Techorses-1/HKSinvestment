@@ -11,7 +11,8 @@ import {
     FiX,
     FiCalendar,
     FiClock,
-    FiUsers
+    FiUsers,
+    FiRotateCcw
 } from 'react-icons/fi';
 import './AdminSidebar.scss';
 
@@ -71,6 +72,10 @@ const AdminSidebar = ({ collapsed, setCollapsed, mobileMenuOpen, setMobileMenuOp
                                     <FiCalendar className="nav-icon" />
                                     <span>Appointments</span>
                                 </NavLink>
+                                <NavLink to="/admin-portal/refunds" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'} onClick={closeMobileMenu}>
+                                    <FiRotateCcw className="nav-icon" />
+                                    <span>Refunds</span>
+                                </NavLink>
                             </nav>
                             <div className="sidebar-footer">
                                 <button onClick={() => { handleLogout(); closeMobileMenu(); }} className="logout-btn">
@@ -119,6 +124,10 @@ const AdminSidebar = ({ collapsed, setCollapsed, mobileMenuOpen, setMobileMenuOp
                 <NavLink to="/admin-portal/appointments" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}>
                     <FiCalendar className="nav-icon" />
                     {!collapsed && <span>Appointments</span>}
+                </NavLink>
+                <NavLink to="/admin-portal/refunds" className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}>
+                    <FiRotateCcw className="nav-icon" />
+                    {!collapsed && <span>Refunds</span>}
                 </NavLink>
             </nav>
             <div className="sidebar-footer">

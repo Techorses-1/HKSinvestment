@@ -12,7 +12,7 @@ const {
 // expired holds are NOT real bookings, so the admin never sees them
 // (except paid bookings that need a refund, see the paymentStatus filter).
 const VISIBLE_STATUSES = ['pending', 'approved', 'rejected'];
-const PAYMENT_STATUSES = ['unpaid', 'paid', 'refund_needed', 'refunded', 'not_required'];
+const PAYMENT_STATUSES = ['unpaid', 'paid', 'partially_refunded', 'refund_needed', 'refunded', 'not_required'];
 
 // Helper: Verify admin token
 const verifyAdmin = (req, res, next) => {
@@ -45,7 +45,7 @@ const verifyAdmin = (req, res, next) => {
     }
 };
 
-// Helper: one format for list + single view (includes payment info)
+// Helper: one format for list + single view (includes payment and refund info)
 const formatAppointment = (appt) => ({
     id: appt._id,
     referenceId: appt.referenceId,
@@ -69,7 +69,21 @@ const formatAppointment = (appt) => ({
     currency: appt.currency,
     couponCode: appt.couponCode,
     paidAt: appt.paidAt,
-    stripePaymentIntentId: appt.stripePaymentIntentId
+    stripePaymentIntentId: appt.stripePaymentIntentId,
+    // refund info (amounts are in cents)
+    amountRefunded: appt.amountRefunded || 0,
+    remainingRefundable: Math.max(0, (appt.amountPaid || 0) - (appt.amountRefunded || 0)),
+    refunds: (appt.refunds || []).map((r) => ({
+        id: r._id,
+        stripeRefundId: r.stripeRefundId,
+        amount: r.amount,
+        currency: r.currency,
+        status: r.status,
+        reason: r.reason,
+        source: r.source,
+        refundedBy: r.refundedBy,
+        createdAt: r.createdAt
+    }))
 });
 
 // ============================================
@@ -260,7 +274,9 @@ router.patch('/appointments/:id/approve', verifyAdmin, async (req, res) => {
 // ============================================
 // ROUTE 3: PATCH /appointments/:id/reject - Reject appointment
 // URL: /admin/appointments/123abc/reject
-// NOTE: payment is NOT refunded automatically (no-refund policy)
+// NOTE: payment is NOT refunded automatically. The rejection email tells a paid
+// customer that a refund will follow; the refund itself is issued from the
+// refund page (/admin/refunds).
 // ============================================
 router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
     try {
@@ -318,6 +334,7 @@ router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
         console.log(`❌ Appointment ${appointment.referenceId} rejected by admin`);
 
         // Send rejection email to user (only if not booked by admin)
+        // The email mentions the refund only when the booking was paid online
         if (!appointment.bookedByAdmin) {
             try {
                 await sendRejectionEmail(appointment);
@@ -338,7 +355,9 @@ router.patch('/appointments/:id/reject', verifyAdmin, async (req, res) => {
                 email: appointment.email,
                 date: appointment.date,
                 time: appointment.time,
-                status: appointment.status
+                status: appointment.status,
+                paymentStatus: appointment.paymentStatus,
+                remainingRefundable: Math.max(0, (appointment.amountPaid || 0) - (appointment.amountRefunded || 0))
             }
         });
 

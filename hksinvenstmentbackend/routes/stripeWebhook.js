@@ -3,6 +3,7 @@ const router = express.Router();
 const { stripe } = require('../config/stripe');
 const Appointment = require('../models/AppointmentSchema');
 const { confirmPaymentFromSession } = require('../utils/confirmPayment');
+const { syncRefundsForPaymentIntent } = require('../utils/refunds');
 
 // Session expired or payment failed: release the slot
 async function releaseSlot(session) {
@@ -14,6 +15,12 @@ async function releaseSlot(session) {
         { $set: { status: 'expired' } }
     );
     if (result.modifiedCount > 0) console.log('🧹 Slot released for appointment', appointmentId);
+}
+
+// Refund and charge events both carry the Stripe payment id
+function getPaymentIntentId(object) {
+    if (!object) return null;
+    return typeof object.payment_intent === 'string' ? object.payment_intent : object.payment_intent?.id || null;
 }
 
 // POST /stripe/webhook  (needs the RAW body to verify the signature)
@@ -33,19 +40,28 @@ router.post('/webhook', express.raw({ type: 'application/json' }), async (req, r
     }
 
     try {
-        const session = event.data.object;
+        const object = event.data.object;
 
         switch (event.type) {
             case 'checkout.session.completed':
-                if (session.payment_status === 'paid') await confirmPaymentFromSession(session);
+                if (object.payment_status === 'paid') await confirmPaymentFromSession(object);
                 break;
             case 'checkout.session.async_payment_succeeded':
-                await confirmPaymentFromSession(session);
+                await confirmPaymentFromSession(object);
                 break;
             case 'checkout.session.expired':
             case 'checkout.session.async_payment_failed':
-                await releaseSlot(session);
+                await releaseSlot(object);
                 break;
+
+            // Refunds (made here or by hand in the Stripe dashboard)
+            case 'refund.created':
+            case 'refund.updated':
+            case 'refund.failed':
+            case 'charge.refunded':
+                await syncRefundsForPaymentIntent(getPaymentIntentId(object));
+                break;
+
             default:
                 break; // other events are ignored
         }
