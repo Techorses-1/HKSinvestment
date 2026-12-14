@@ -664,13 +664,13 @@ const AppointmentSection = () => {
                 return {
                     icon: <FiCheckCircle />,
                     title: 'Appointment Requested!',
-                    text: "Thank you! Your payment was received and your appointment request has been submitted. We'll review it and email you shortly."
+                    text: "Thank you! Your payment was received and your appointment request has been submitted. We'll review it and email you a confirmation shortly. If we are unable to confirm your appointment, your payment will be refunded."
                 };
             case 'issue':
                 return {
                     icon: <FiAlertCircle />,
-                    title: 'Payment Received, Slot Unavailable',
-                    text: "We received your payment, but we couldn't reserve your time slot. Our team has been notified and will contact you shortly. Please keep your reference ID."
+                    title: 'Payment Received',
+                    text: "Thank you! We have received your payment. We are working on your request, and you will receive a confirmation by email. Please keep your reference ID."
                 };
             case 'processing':
                 return {
@@ -1127,7 +1127,7 @@ const AppointmentSection = () => {
                                 </div>
 
                                 <p className="pay-note">
-                                    <FiInfo /> Payment is non-refundable once the booking is submitted.
+                                    <FiInfo /> If we are unable to confirm your appointment, your payment will be refunded. Once your appointment is confirmed, the payment is non-refundable if you cancel or do not attend.
                                 </p>
                             </div>
 
@@ -1305,10 +1305,10 @@ const AppointmentSection = () => {
                                             {paymentResult.data?.referenceId && (
                                                 <div className="pay-result-details">
                                                     <div><span>Reference ID</span><strong>{paymentResult.data.referenceId}</strong></div>
-                                                    {paymentResult.data.date && (
+                                                    {paymentResult.status !== 'issue' && paymentResult.data.date && (
                                                         <div><span>Date</span><strong>{formatDate(paymentResult.data.date)}</strong></div>
                                                     )}
-                                                    {paymentResult.data.time && (
+                                                    {paymentResult.status !== 'issue' && paymentResult.data.time && (
                                                         <div><span>Time</span><strong>{getTimeRange(paymentResult.data.time)}</strong></div>
                                                     )}
                                                 </div>
