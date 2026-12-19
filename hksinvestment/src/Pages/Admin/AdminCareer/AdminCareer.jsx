@@ -38,7 +38,7 @@ const AdminCareer = () => {
     });
     const [filters, setFilters] = useState({
         status: '',
-        llqpLicense: '',
+        financeCertification: '',
         startDate: '',
         endDate: ''
     });
@@ -70,7 +70,7 @@ const AdminCareer = () => {
                 page: pagination.page,
                 limit: pagination.limit,
                 ...(filters.status && { status: filters.status }),
-                ...(filters.llqpLicense && { llqpLicense: filters.llqpLicense }),
+                ...(filters.financeCertification && { financeCertification: filters.financeCertification }),
                 ...(filters.startDate && { startDate: filters.startDate }),
                 ...(filters.endDate && { endDate: filters.endDate })
             });
@@ -155,7 +155,7 @@ const AdminCareer = () => {
     const resetFilters = () => {
         setFilters({
             status: '',
-            llqpLicense: '',
+            financeCertification: '',
             startDate: '',
             endDate: ''
         });
@@ -163,12 +163,12 @@ const AdminCareer = () => {
     };
 
     const exportToExcel = () => {
-        const headers = ['Name', 'Email', 'Phone', 'LLQP License', 'Status', 'Date'];
+        const headers = ['Name', 'Email', 'Phone', 'Finance Certification', 'Status', 'Date'];
         const rows = data.map(item => [
             `${item.firstName} ${item.lastName}`,
             item.email,
             item.phone,
-            item.llqpLicense === 'yes' ? 'Yes' : 'No',
+            item.financeCertification === 'yes' ? 'Yes' : 'No',
             item.status,
             new Date(item.createdAt).toLocaleDateString()
         ]);
@@ -310,10 +310,10 @@ const AdminCareer = () => {
                                     </select>
                                 </div>
                                 <div className="filter-group">
-                                    <label>LLQP License</label>
+                                    <label>Finance Certification</label>
                                     <select
-                                        value={filters.llqpLicense}
-                                        onChange={(e) => setFilters(prev => ({ ...prev, llqpLicense: e.target.value, page: 1 }))}
+                                        value={filters.financeCertification}
+                                        onChange={(e) => setFilters(prev => ({ ...prev, financeCertification: e.target.value, page: 1 }))}
                                     >
                                         <option value="">All</option>
                                         <option value="yes">Yes</option>
@@ -374,7 +374,7 @@ const AdminCareer = () => {
                                             <th>Name</th>
                                             <th>Email</th>
                                             <th>Phone</th>
-                                            <th>LLQP License</th>
+                                            <th>Finance Certification</th>
                                             <th>Status</th>
                                             <th>Date</th>
                                             <th>Actions</th>
@@ -402,8 +402,8 @@ const AdminCareer = () => {
                                                     {item.phone}
                                                 </td>
                                                 <td>
-                                                    <span className={`license-badge ${item.llqpLicense === 'yes' ? 'license-yes' : 'license-no'}`}>
-                                                        {item.llqpLicense === 'yes' ? 'Yes' : 'No'}
+                                                    <span className={`license-badge ${item.financeCertification === 'yes' ? 'license-yes' : 'license-no'}`}>
+                                                        {item.financeCertification === 'yes' ? 'Yes' : 'No'}
                                                     </span>
                                                 </td>
                                                 <td>
@@ -476,7 +476,7 @@ const AdminCareer = () => {
                             >
                                 <div className="modal-header">
                                     <h3>Application Details</h3>
-                                    <button 
+                                    <button
                                         className="close-btn"
                                         onClick={() => setShowDetails(false)}
                                     >
@@ -504,10 +504,10 @@ const AdminCareer = () => {
                                     <div className="detail-section">
                                         <h4>Application Details</h4>
                                         <div className="detail-row">
-                                            <span className="detail-label">LLQP License:</span>
+                                            <span className="detail-label">Finance Certification:</span>
                                             <span className="detail-value">
-                                                <span className={`license-badge ${selectedItem.llqpLicense === 'yes' ? 'license-yes' : 'license-no'}`}>
-                                                    {selectedItem.llqpLicense === 'yes' ? 'Yes' : 'No'}
+                                                <span className={`license-badge ${selectedItem.financeCertification === 'yes' ? 'license-yes' : 'license-no'}`}>
+                                                    {selectedItem.financeCertification === 'yes' ? 'Yes' : 'No'}
                                                 </span>
                                             </span>
                                         </div>

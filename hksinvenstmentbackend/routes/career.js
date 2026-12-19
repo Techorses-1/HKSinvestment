@@ -32,7 +32,7 @@ const getAdminEmails = () => {
 // Check 1 WEEK cooldown (7 days)
 const checkCooldown = async (email) => {
     const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    
+
     const recentApplication = await Career.findOne({
         email: email.toLowerCase(),
         createdAt: { $gte: oneWeekAgo }
@@ -55,7 +55,7 @@ const validateCareer = [
     body('lastName').trim().notEmpty().withMessage('Last name is required').isLength({ min: 2 }).withMessage('Last name must be at least 2 characters'),
     body('email').trim().notEmpty().withMessage('Email is required').isEmail().withMessage('Invalid email address').normalizeEmail(),
     body('phone').trim().notEmpty().withMessage('Phone number is required').matches(/^[0-9+\-\s()]*$/).withMessage('Invalid phone number'),
-    body('llqpLicense').trim().notEmpty().withMessage('Please select an option').isIn(['yes', 'no']).withMessage('Invalid option')
+    body('financeCertification').trim().notEmpty().withMessage('Please select an option').isIn(['yes', 'no']).withMessage('Invalid option')
 ];
 
 // 1. POST: Submit career application
@@ -70,7 +70,7 @@ router.post('/apply', validateCareer, async (req, res) => {
             });
         }
 
-        const { firstName, lastName, email, phone, llqpLicense } = req.body;
+        const { firstName, lastName, email, phone, financeCertification } = req.body;
 
         // Check 1 WEEK cooldown
         const cooldownCheck = await checkCooldown(email);
@@ -92,7 +92,7 @@ router.post('/apply', validateCareer, async (req, res) => {
             lastName,
             email,
             phone,
-            llqpLicense,
+            financeCertification,
             referenceId,
             status: 'pending'
         });
@@ -123,7 +123,7 @@ router.post('/apply', validateCareer, async (req, res) => {
                                 <p><strong>Name:</strong> ${firstName} ${lastName}</p>
                                 <p><strong>Email:</strong> ${email}</p>
                                 <p><strong>Phone:</strong> ${phone}</p>
-                                <p><strong>LLQP License:</strong> ${llqpLicense === 'yes' ? '✅ Yes' : '❌ No'}</p>
+                                <p><strong>Finance Certification:</strong> ${financeCertification === 'yes' ? '✅ Yes' : '❌ No'}</p>
                                 <p><strong>Applied:</strong> ${new Date().toLocaleString()}</p>
                             </div>
                             
@@ -165,7 +165,7 @@ router.post('/apply', validateCareer, async (req, res) => {
                             <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0;">
                                 <h3 style="color: #5e2690; margin-top: 0;">Application Summary:</h3>
                                 <p><strong>Reference ID:</strong> ${referenceId}</p>
-                                <p><strong>LLQP License:</strong> ${llqpLicense === 'yes' ? 'Yes' : 'No'}</p>
+                                <p><strong>Finance Certification:</strong> ${financeCertification === 'yes' ? 'Yes' : 'No'}</p>
                                 <p><strong>Submitted:</strong> ${new Date().toLocaleDateString()}</p>
                             </div>
                             
@@ -210,13 +210,13 @@ router.post('/apply', validateCareer, async (req, res) => {
 // 2. GET: All applications for admin
 router.get('/all', async (req, res) => {
     try {
-        const { page = 1, limit = 20, status, llqpLicense, startDate, endDate } = req.query;
-        
+        const { page = 1, limit = 20, status, financeCertification, startDate, endDate } = req.query;
+
         let query = {};
-        
+
         if (status) query.status = status;
-        if (llqpLicense) query.llqpLicense = llqpLicense;
-        
+        if (financeCertification) query.financeCertification = financeCertification;
+
         if (startDate || endDate) {
             query.createdAt = {};
             if (startDate) query.createdAt.$gte = new Date(startDate);
@@ -253,7 +253,7 @@ router.get('/all', async (req, res) => {
 router.get('/:id', async (req, res) => {
     try {
         const application = await Career.findById(req.params.id);
-        
+
         if (!application) {
             return res.status(404).json({
                 success: false,
@@ -279,7 +279,7 @@ router.get('/:id', async (req, res) => {
 router.patch('/:id/status', async (req, res) => {
     try {
         const { status, adminNotes } = req.body;
-        
+
         if (!status || !['pending', 'reviewed', 'contacted', 'rejected', 'hired'].includes(status)) {
             return res.status(400).json({
                 success: false,
@@ -333,9 +333,9 @@ router.get('/stats/summary', async (req, res) => {
         const contacted = await Career.countDocuments({ status: 'contacted' });
         const rejected = await Career.countDocuments({ status: 'rejected' });
         const hired = await Career.countDocuments({ status: 'hired' });
-        
-        const licensed = await Career.countDocuments({ llqpLicense: 'yes' });
-        const unlicensed = await Career.countDocuments({ llqpLicense: 'no' });
+
+        const certified = await Career.countDocuments({ financeCertification: 'yes' });
+        const notCertified = await Career.countDocuments({ financeCertification: 'no' });
 
         // Last 30 days applications
         const last30Days = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -352,8 +352,8 @@ router.get('/stats/summary', async (req, res) => {
                 contacted,
                 rejected,
                 hired,
-                licensed,
-                unlicensed,
+                certified,
+                notCertified,
                 last30Days: recentApplications
             }
         });

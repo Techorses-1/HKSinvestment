@@ -1242,3 +1242,169 @@
         padding: 5px 10px;
     }
 }
+
+
+/* ===== PAYMENT INFO: REFUND LIST + REFUND BUTTON (details modal) ===== */
+
+/* "No refunds yet." text */
+.appt-refund-empty {
+    margin: 8px 0 0;
+    padding: 10px 14px;
+    background: #f9f6ff;
+    border: 1px dashed #d0c4e6;
+    border-radius: 12px;
+    font-family: 'Content', serif;
+    font-size: 13px;
+    color: #999;
+}
+
+/* Refund list wrapper */
+.appt-refund-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+/* Single refund card */
+.appt-refund-item {
+    background: #f9f6ff;
+    border: 2px solid #e6dcf7;
+    border-radius: 14px;
+    padding: 12px 14px;
+    transition: all 0.3s ease;
+
+    &:hover {
+        border-color: #b9a0dc;
+        box-shadow: 0 4px 14px rgba(122, 61, 184, 0.08);
+    }
+
+    .appt-refund-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 6px;
+
+        strong {
+            font-family: 'SubHeading', serif;
+            font-size: 15px;
+            color: #333;
+        }
+    }
+
+    .appt-refund-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        font-family: 'Content', serif;
+        font-size: 12.5px;
+        color: #777;
+    }
+
+    .appt-refund-reason {
+        margin: 8px 0 0;
+        padding: 8px 10px;
+        background: #ffffff;
+        border-left: 3px solid #b9a0dc;
+        border-radius: 6px;
+        font-family: 'Content', serif;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #666;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+}
+
+/* Refund status chip inside each refund card */
+.appt-refund-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 30px;
+    font-family: 'SubHeading', serif;
+    font-size: 12px;
+    white-space: nowrap;
+    background: #f1f1f1;
+    color: #666;
+    border: 1px solid #bdbdbd;
+
+    &.succeeded {
+        background: #e6f7e6;
+        color: #27ae60;
+        border-color: #2ecc71;
+    }
+
+    &.pending {
+        background: #fef5e7;
+        color: #f39c12;
+        border-color: #f39c12;
+    }
+
+    &.requires_action {
+        background: #eaf3fc;
+        color: #2980b9;
+        border-color: #5dade2;
+    }
+
+    &.failed {
+        background: #fee7e7;
+        color: #c0392b;
+        border-color: #e74c3c;
+    }
+
+    &.canceled {
+        background: #f1f1f1;
+        color: #777;
+        border-color: #bdbdbd;
+    }
+}
+
+/* "Open Refunds page" button */
+.refund-link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 11px 20px;
+    background: #efe8fb;
+    border: 2px solid #7a3db8;
+    border-radius: 12px;
+    color: #7a3db8;
+    font-family: 'SubHeading', serif;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+
+    svg {
+        font-size: 16px;
+    }
+
+    &:hover {
+        background: #7a3db8;
+        color: #ffffff;
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(122, 61, 184, 0.25);
+    }
+
+    &:active {
+        transform: translateY(0);
+    }
+}
+
+/* Mobile tweaks */
+@media (max-width: 768px) {
+    .appt-refund-item {
+        padding: 10px 12px;
+
+        .appt-refund-top {
+            flex-wrap: wrap;
+        }
+    }
+
+    .refund-link-btn {
+        width: 100%;
+    }
+}

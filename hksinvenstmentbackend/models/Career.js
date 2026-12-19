@@ -23,7 +23,7 @@ const careerSchema = new mongoose.Schema({
         required: true,
         trim: true
     },
-    llqpLicense: {
+    financeCertification: {
         type: String,
         required: true,
         enum: ['yes', 'no']

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 
@@ -21,7 +21,8 @@ import {
     FiPieChart,
     FiBarChart2,
     FiActivity,
-    FiGitMerge
+    FiGitMerge,
+    FiDollarSign
 } from 'react-icons/fi';
 import {
     PieChart, Pie, Cell,
@@ -35,6 +36,8 @@ import 'react-toastify/dist/ReactToastify.css';
 import * as XLSX from 'xlsx';
 import './Dashboard.scss';
 
+const PAYMENT_DAY_OPTIONS = [7, 15, 30, 60, 90];
+
 const Dashboard = () => {
     const navigate = useNavigate();
 
@@ -44,6 +47,13 @@ const Dashboard = () => {
     const [selectedType, setSelectedType] = useState(null);
     const [detailsData, setDetailsData] = useState([]);
     const [loadingDetails, setLoadingDetails] = useState(false);
+
+    // ===== PAYMENT (STRIPE) STATE =====
+    const [paymentDays, setPaymentDays] = useState(30);
+    const [paymentStats, setPaymentStats] = useState(null);
+    const [paymentLoading, setPaymentLoading] = useState(true);
+    const [paymentError, setPaymentError] = useState('');
+    const paymentRequestId = useRef(0); // stops old responses from overwriting new ones
 
     // NEW COLOR PALETTE - COMPLETELY DIFFERENT COLORS
     const COLORS = {
@@ -86,6 +96,11 @@ const Dashboard = () => {
         }
     }, [activeTab]);
 
+    // Fetch payment stats on mount and whenever the days filter changes
+    useEffect(() => {
+        fetchPaymentStats(paymentDays);
+    }, [paymentDays]);
+
     const fetchDashboardStats = async () => {
         try {
             setLoading(true);
@@ -109,6 +124,41 @@ const Dashboard = () => {
             toast.error('Error loading dashboard data');
         } finally {
             setLoading(false);
+        }
+    };
+
+    // ===== FETCH STRIPE PAYMENT STATS =====
+    const fetchPaymentStats = async (days) => {
+        const requestId = ++paymentRequestId.current;
+
+        try {
+            setPaymentLoading(true);
+            setPaymentError('');
+            const token = localStorage.getItem('adminToken');
+
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/admin/stripe-stats?days=${days}`, {
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            const data = await response.json();
+
+            // a newer request was started, ignore this old response
+            if (requestId !== paymentRequestId.current) return;
+
+            if (data.success) {
+                setPaymentStats(data.data);
+            } else {
+                setPaymentError(data.message || 'Failed to load payment stats');
+            }
+        } catch (error) {
+            if (requestId !== paymentRequestId.current) return;
+            console.error('Error fetching payment stats:', error);
+            setPaymentError('Error loading payment data');
+        } finally {
+            if (requestId === paymentRequestId.current) {
+                setPaymentLoading(false);
+            }
         }
     };
 
@@ -183,12 +233,12 @@ const Dashboard = () => {
                 const appointmentsSheet = XLSX.utils.aoa_to_sheet([appointmentsHeaders, ...appointmentsRows]);
                 XLSX.utils.book_append_sheet(workbook, appointmentsSheet, 'Appointments');
 
-                const careersHeaders = ['Name', 'Email', 'Phone', 'LLQP License', 'Status', 'Date'];
+                const careersHeaders = ['Name', 'Email', 'Phone', 'Finance Certification', 'Status', 'Date'];
                 const careersRows = (stats?.careers?.recentData || []).map(item => [
                     `${item.firstName || ''} ${item.lastName || ''}`.trim() || 'N/A',
                     item.email || 'N/A',
                     item.phone || 'N/A',
-                    item.llqpLicense === 'yes' ? 'Yes' : 'No',
+                    item.financeCertification === 'yes' ? 'Yes' : 'No',
                     item.status || 'N/A',
                     item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'N/A'
                 ]);
@@ -246,12 +296,12 @@ const Dashboard = () => {
 
                     case 'careers':
                         sheetName = 'Careers';
-                        headers = ['Name', 'Email', 'Phone', 'LLQP License', 'Status', 'Date'];
+                        headers = ['Name', 'Email', 'Phone', 'Finance Certification', 'Status', 'Date'];
                         rows = detailsData.map(item => [
                             `${item.firstName || ''} ${item.lastName || ''}`.trim() || 'N/A',
                             item.email || 'N/A',
                             item.phone || 'N/A',
-                            item.llqpLicense === 'yes' ? 'Yes' : 'No',
+                            item.financeCertification === 'yes' ? 'Yes' : 'No',
                             item.status || 'N/A',
                             item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'N/A'
                         ]);
@@ -355,6 +405,27 @@ const Dashboard = () => {
         const mostRequested = reasons.reduce((max, item) =>
             item.count > (max.count || 0) ? item : max, {});
         return mostRequested._id || 'N/A';
+    };
+
+    // ===== PAYMENT HELPERS =====
+    // Stripe amounts are in cents, show them as money
+    const formatMoney = (cents) => {
+        const currency = (paymentStats?.currency || 'cad').toUpperCase();
+        return ((cents || 0) / 100).toLocaleString('en-CA', {
+            style: 'currency',
+            currency
+        });
+    };
+
+    // Daily trend data for the chart (cents -> dollars)
+    const preparePaymentChartData = () => {
+        const daily = paymentStats?.daily || [];
+        return daily.map(day => ({
+            date: day.date.slice(5), // MM-DD
+            Gross: (day.gross || 0) / 100,
+            Refunds: (day.refunds || 0) / 100,
+            Net: (day.net || 0) / 100
+        }));
     };
 
     if (loading) {
@@ -548,6 +619,123 @@ const Dashboard = () => {
                     >
                         {activeTab === 'overview' && (
                             <div className="overview-tab-new">
+
+                                {/* ================= PAYMENT SECTION (STRIPE) ================= */}
+                                <div className="payment-section">
+                                    <div className="payment-header">
+                                        <div className="payment-title">
+                                            <FiDollarSign className="payment-title-icon" />
+                                            <h2>Payments</h2>
+                                        </div>
+
+                                        <div className="payment-controls">
+                                            <div className="payment-days-filter">
+                                                {PAYMENT_DAY_OPTIONS.map((d) => (
+                                                    <button
+                                                        key={d}
+                                                        type="button"
+                                                        className={`payment-day-btn ${paymentDays === d ? 'active' : ''}`}
+                                                        onClick={() => setPaymentDays(d)}
+                                                        disabled={paymentLoading && paymentDays === d}
+                                                    >
+                                                        {d} days
+                                                    </button>
+                                                ))}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className="payment-refresh-btn"
+                                                onClick={() => fetchPaymentStats(paymentDays)}
+                                                disabled={paymentLoading}
+                                            >
+                                                <FiRefreshCw className={paymentLoading ? 'spinner' : ''} /> Refresh
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* LOADING */}
+                                    {paymentLoading && (
+                                        <div className="payment-loading">
+                                            <FiRefreshCw className="spinner" />
+                                            <p>Loading payment data from Stripe...</p>
+                                        </div>
+                                    )}
+
+                                    {/* ERROR */}
+                                    {!paymentLoading && paymentError && (
+                                        <div className="payment-error">
+                                            <FiAlertCircle />
+                                            <p>{paymentError}</p>
+                                            <button
+                                                type="button"
+                                                className="payment-retry-btn"
+                                                onClick={() => fetchPaymentStats(paymentDays)}
+                                            >
+                                                Retry
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {/* DATA */}
+                                    {!paymentLoading && !paymentError && paymentStats && (
+                                        <>
+                                            <div className="payment-cards">
+                                                <div className="payment-card gross">
+                                                    <span className="payment-card-label">Gross</span>
+                                                    <span className="payment-card-value">{formatMoney(paymentStats.gross)}</span>
+                                                    <span className="payment-card-sub">{paymentStats.counts?.payments || 0} payments</span>
+                                                </div>
+
+                                                <div className="payment-card refunds">
+                                                    <span className="payment-card-label">Refunds</span>
+                                                    <span className="payment-card-value">{formatMoney(paymentStats.refunds)}</span>
+                                                    <span className="payment-card-sub">{paymentStats.counts?.refunds || 0} refunds</span>
+                                                </div>
+
+                                                <div className="payment-card fees">
+                                                    <span className="payment-card-label">Stripe Fees</span>
+                                                    <span className="payment-card-value">{formatMoney(paymentStats.fees)}</span>
+                                                    <span className="payment-card-sub">Stripe's cut</span>
+                                                </div>
+
+                                                <div className="payment-card net">
+                                                    <span className="payment-card-label">Net (after fees)</span>
+                                                    <span className="payment-card-value">{formatMoney(paymentStats.net)}</span>
+                                                    <span className="payment-card-sub">
+                                                        Before fees: {formatMoney(paymentStats.netBeforeFees)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="payment-chart">
+                                                <h3>Daily trend</h3>
+                                                <div className="payment-chart-container">
+                                                    <ResponsiveContainer width="100%" height={300}>
+                                                        <LineChart
+                                                            data={preparePaymentChartData()}
+                                                            margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
+                                                        >
+                                                            <CartesianGrid strokeDasharray="3 3" />
+                                                            <XAxis dataKey="date" />
+                                                            <YAxis />
+                                                            <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
+                                                            <Legend />
+                                                            <Line type="monotone" dataKey="Gross" stroke="#2ecc71" strokeWidth={2} dot={false} />
+                                                            <Line type="monotone" dataKey="Refunds" stroke="#e74c3c" strokeWidth={2} dot={false} />
+                                                            <Line type="monotone" dataKey="Net" stroke="#3498db" strokeWidth={2} dot={false} />
+                                                        </LineChart>
+                                                    </ResponsiveContainer>
+                                                </div>
+                                                <p className="payment-timezone-note">
+                                                    Days are shown in {paymentStats.timezone} time.
+                                                </p>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                                {/* ================= END PAYMENT SECTION ================= */}
+
                                 {/* 2x2 Grid Layout for Overview */}
                                 <div className="analytics-grid-2x2">
 
@@ -639,12 +827,12 @@ const Dashboard = () => {
 
                                         <div className="card-stats-mini">
                                             <div className="mini-stat">
-                                                <span className="label">LLQP Holders</span>
-                                                <span className="value">{stats?.careers?.llqpStats?.yes || 0}</span>
+                                                <span className="label">Certified</span>
+                                                <span className="value">{stats?.careers?.certificationStats?.yes || 0}</span>
                                             </div>
                                             <div className="mini-stat">
-                                                <span className="label">Non-LLQP</span>
-                                                <span className="value">{stats?.careers?.llqpStats?.no || 0}</span>
+                                                <span className="label">Not Certified</span>
+                                                <span className="value">{stats?.careers?.certificationStats?.no || 0}</span>
                                             </div>
                                         </div>
 
@@ -844,7 +1032,7 @@ const Dashboard = () => {
                             </div>
                         )}
 
-                        {/* OTHER TABS - COMPLETELY UNCHANGED */}
+                        {/* OTHER TABS */}
                         {activeTab !== 'overview' && (
                             <div className="details-tab">
                                 {loadingDetails ? (
@@ -865,7 +1053,7 @@ const Dashboard = () => {
                                                             <th>Date</th>
                                                             <th>Time</th>
                                                             <th>Status</th>
-                                                            <th>Actions</th>
+                                                            {/* <th>Actions</th> */}
                                                         </>
                                                     )}
                                                     {activeTab === 'careers' && (
@@ -873,7 +1061,7 @@ const Dashboard = () => {
                                                             <th>Name</th>
                                                             <th>Email</th>
                                                             <th>Phone</th>
-                                                            <th>LLQP</th>
+                                                            <th>Certified</th>
                                                             <th>Status</th>
                                                             <th>Actions</th>
                                                         </>
@@ -940,8 +1128,8 @@ const Dashboard = () => {
                                                                 <td>{item.email}</td>
                                                                 <td>{item.phone}</td>
                                                                 <td>
-                                                                    <span className={`llqp-badge ${item.llqpLicense}`}>
-                                                                        {item.llqpLicense === 'yes' ? '✅ Yes' : '❌ No'}
+                                                                    <span className={`cert-badge ${item.financeCertification}`}>
+                                                                        {item.financeCertification === 'yes' ? '✅ Yes' : '❌ No'}
                                                                     </span>
                                                                 </td>
                                                                 <td>

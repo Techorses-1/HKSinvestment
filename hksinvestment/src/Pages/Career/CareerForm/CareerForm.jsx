@@ -142,7 +142,7 @@ const CareerForm = () => {
                 const digitsOnly = value.replace(/\D/g, '');
                 return digitsOnly.length === 10;
             }),
-        llqpLicense: Yup.string()
+        financeCertification: Yup.string()
             .required("Please select an option")
     });
 
@@ -152,7 +152,7 @@ const CareerForm = () => {
         lastName: "",
         email: "",
         phone: "",
-        llqpLicense: ""
+        financeCertification: ""
     };
 
     // Handle form submission
@@ -538,22 +538,22 @@ const CareerForm = () => {
                                             )}
                                         </div>
 
-                                        {/* LLQP LICENSE RADIO */}
+                                        {/* FINANCE CERTIFICATION RADIO */}
                                         <div className="form-group">
                                             <label>
-                                                <FiCheckCircle /> Do you have LLQP License? *
+                                                <FiCheckCircle /> Do you have any finance certifications? *
                                             </label>
                                             <div className="radio-group">
                                                 <label className="radio-label">
-                                                    <Field type="radio" name="llqpLicense" value="yes" disabled={isSubmitting} />
+                                                    <Field type="radio" name="financeCertification" value="yes" disabled={isSubmitting} />
                                                     <span>Yes</span>
                                                 </label>
                                                 <label className="radio-label">
-                                                    <Field type="radio" name="llqpLicense" value="no" disabled={isSubmitting} />
+                                                    <Field type="radio" name="financeCertification" value="no" disabled={isSubmitting} />
                                                     <span>No</span>
                                                 </label>
                                             </div>
-                                            <ErrorMessage name="llqpLicense" component="div" className="error-message" />
+                                            <ErrorMessage name="financeCertification" component="div" className="error-message" />
                                         </div>
 
                                         {/* SUBMIT BUTTON CONTAINER */}

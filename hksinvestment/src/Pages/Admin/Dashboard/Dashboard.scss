@@ -15,6 +15,10 @@
         padding: 30px 20px;
     }
 
+    @media (max-width: 480px) {
+        padding: 24px 14px;
+    }
+
     .dashboard-header {
         display: flex;
         justify-content: space-between;
@@ -88,11 +92,20 @@
             color: #666;
             line-height: 1.6;
             max-width: 650px;
+
+            @media (max-width: 480px) {
+                font-size: 15px;
+            }
         }
 
         .header-actions {
             display: flex;
             gap: 1rem;
+
+            @media (max-width: 480px) {
+                width: 100%;
+                gap: 0.6rem;
+            }
 
             button {
                 display: flex;
@@ -105,6 +118,12 @@
                 font-family: 'SubHeading', serif;
                 cursor: pointer;
                 transition: all 0.3s;
+
+                @media (max-width: 480px) {
+                    flex: 1;
+                    justify-content: center;
+                    padding: 10px 14px;
+                }
 
                 svg {
                     font-size: 16px;
@@ -220,10 +239,12 @@
                 align-items: center;
                 justify-content: center;
                 font-size: 24px;
+                flex-shrink: 0;
             }
 
             .stat-content {
                 flex: 1;
+                min-width: 0;
 
                 h3 {
                     font-size: 14px;
@@ -237,6 +258,8 @@
                     align-items: center;
                     justify-content: space-between;
                     margin-bottom: 5px;
+                    gap: 8px;
+                    flex-wrap: wrap;
 
                     .total {
                         font-size: 28px;
@@ -313,6 +336,11 @@
             cursor: pointer;
             transition: all 0.3s;
             white-space: nowrap;
+
+            @media (max-width: 480px) {
+                padding: 10px 14px;
+                font-size: 13px;
+            }
 
             svg {
                 font-size: 16px;
@@ -573,6 +601,7 @@
                             font-size: 14px;
                             color: #333;
                             border-bottom: 2px solid #e6dcf7;
+                            white-space: nowrap;
                         }
                     }
 
@@ -743,488 +772,424 @@
 }
 
 
-
-
-// Add this to your existing Dashboard.scss file
-// This only adds styles for the new overview cards, everything else remains the same
+// =====================================================
+// OVERVIEW TAB (payment section + 2x2 analytics grid)
+// =====================================================
 
 .overview-tab-new {
-    .analytics-grid-2x2 {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 25px;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
 
-        @media (max-width: 1200px) {
-            grid-template-columns: 1fr;
-            gap: 20px;
+    // =================================================
+    // PAYMENT SECTION (STRIPE)
+    // =================================================
+    .payment-section {
+        background: white;
+        border-radius: 24px;
+        border: 2px solid #efe8fb;
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        transition: all 0.3s ease;
+
+        &:hover {
+            border-color: #7a3db8;
+            box-shadow: 0 10px 30px rgba(122, 61, 184, 0.08);
         }
 
-        .analytics-card-modern {
-            background: white;
-            border-radius: 24px;
-            padding: 24px;
-            border: 2px solid #efe8fb;
-            transition: all 0.3s ease;
+        @media (max-width: 768px) {
+            padding: 20px;
+            gap: 18px;
+            border-radius: 20px;
+        }
+
+        @media (max-width: 480px) {
+            padding: 16px;
+        }
+
+        // spinner used inside this section
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+
+        // ---------- Header ----------
+        .payment-header {
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
             gap: 16px;
 
-            &:hover {
-                border-color: #7a3db8;
+            @media (max-width: 1024px) {
+                flex-direction: column;
+                align-items: flex-start;
             }
 
-            .card-header {
+            .payment-title {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
+                gap: 12px;
 
-                .header-left {
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-
-                    .card-icon {
-                        font-size: 24px;
-                        color: #7a3db8;
-                        background: #f3e8ff;
-                        padding: 10px;
-                        border-radius: 14px;
-                    }
-
-                    h3 {
-                        font-size: 18px;
-                        font-family: 'Heading', serif;
-                        color: #1a1a1a;
-                        margin: 0;
-                    }
+                .payment-title-icon {
+                    font-size: 24px;
+                    color: #7a3db8;
+                    background: #f3e8ff;
+                    padding: 10px;
+                    border-radius: 14px;
+                    box-sizing: content-box;
+                    width: 24px;
+                    height: 24px;
                 }
 
-                .total-badge {
-                    background: #5e2690;
-                    color: white;
-                    padding: 6px 16px;
-                    border-radius: 30px;
+                h2 {
+                    font-size: 22px;
                     font-family: 'Heading', serif;
-                    font-size: 20px;
-                    font-weight: 600;
-                    box-shadow: 0 4px 15px rgba(94, 38, 144, 0.3);
-                }
-            }
+                    color: #1a1a1a;
+                    margin: 0;
 
-            .card-stats-mini {
-                display: flex;
-                gap: 20px;
-                padding: 12px 0;
-                border-bottom: 2px dashed #efe8fb;
-
-                .mini-stat {
-                    display: flex;
-                    flex-direction: column;
-
-                    .label {
-                        font-size: 12px;
-                        font-family: 'Content', serif;
-                        color: #666;
-                        margin-bottom: 4px;
-                    }
-
-                    .value {
-                        font-size: 20px;
-                        font-family: 'Heading', serif;
-                        color: #1a1a1a;
-
-                        &.pending {
-                            color: #f59e0b;
-                        }
-
-                        &.contacted {
-                            color: #3b82f6;
-                        }
-
-                        &.resolved {
-                            color: #8b5cf6;
-                        }
+                    @media (max-width: 480px) {
+                        font-size: 19px;
                     }
                 }
             }
 
-            .chart-container {
-                width: 100%;
-                height: 200px;
-                margin: 5px 0;
-
-                @media (max-width: 768px) {
-                    height: 180px;
-                }
-            }
-
-            .status-legend {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 15px;
-                padding-top: 10px;
-                border-top: 2px solid #f0e8ff;
-
-                .legend-item {
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
-                    font-family: 'Content', serif;
-                    font-size: 13px;
-
-                    .color-dot {
-                        width: 12px;
-                        height: 12px;
-                        border-radius: 4px;
-                    }
-
-                    .legend-label {
-                        color: #666;
-                        text-transform: capitalize;
-                    }
-
-                    .legend-value {
-                        font-weight: 600;
-                        color: #1a1a1a;
-                        margin-left: 4px;
-                    }
-                }
-            }
-
-            // Individual card hover effects
-            &:nth-child(1):hover .card-icon {
-                background: #7a3db8;
-                color: white;
-            }
-
-            &:nth-child(2):hover .card-icon {
-                background: #8b5cf6;
-                color: white;
-            }
-
-            &:nth-child(3):hover .card-icon {
-                background: #f59e0b;
-                color: white;
-            }
-
-            &:nth-child(4):hover .card-icon {
-                background: #10b981;
-                color: white;
-            }
-        }
-    }
-}
-
-// Responsive adjustments
-@media (max-width: 768px) {
-    .overview-tab-new {
-        .analytics-grid-2x2 {
-            .analytics-card-modern {
-                padding: 20px;
-
-                .card-header {
-                    .header-left {
-                        h3 {
-                            font-size: 16px;
-                        }
-                    }
-
-                    .total-badge {
-                        font-size: 18px;
-                        padding: 4px 12px;
-                    }
-                }
-
-                .card-stats-mini {
-                    gap: 15px;
-
-                    .mini-stat {
-                        .value {
-                            font-size: 18px;
-                        }
-                    }
-                }
-
-                .status-legend {
-                    gap: 10px;
-
-                    .legend-item {
-                        font-size: 12px;
-                    }
-                }
-            }
-        }
-    }
-}
-
-@media (max-width: 480px) {
-    .overview-tab-new {
-        .analytics-grid-2x2 {
-            .analytics-card-modern {
-                .card-stats-mini {
-                    flex-wrap: wrap;
-                    gap: 10px;
-                }
-
-                .status-legend {
-                    .legend-item {
-                        width: calc(50% - 5px);
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-// Add this to your existing Dashboard.scss file
-// This fixes legend visibility and chart spacing
-
-.overview-tab-new {
-    .analytics-grid-2x2 {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 25px;
-
-        @media (max-width: 1200px) {
-            grid-template-columns: 1fr;
-            gap: 20px;
-        }
-
-        .analytics-card-modern {
-            background: white;
-            border-radius: 24px;
-            padding: 24px;
-            border: 2px solid #efe8fb;
-            transition: all 0.3s ease;
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-
-            &:hover {
-                border-color: #7a3db8;
-            }
-
-            .card-header {
+            .payment-controls {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
-
-                .header-left {
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-
-                    .card-icon {
-                        font-size: 24px;
-                        color: #7a3db8;
-                        background: #f3e8ff;
-                        padding: 10px;
-                        border-radius: 14px;
-                        transition: all 0.3s ease;
-                    }
-
-                    h3 {
-                        font-size: 18px;
-                        font-family: 'Heading', serif;
-                        color: #1a1a1a;
-                        margin: 0;
-                    }
-                }
-
-                .total-badge {
-                    background: #5e2690;
-                    color: white;
-                    padding: 6px 16px;
-                    border-radius: 30px;
-                    font-family: 'Heading', serif;
-                    font-size: 20px;
-                    font-weight: 600;
-                    box-shadow: 0 4px 15px rgba(94, 38, 144, 0.3);
-                }
-            }
-
-            .card-stats-mini {
-                display: flex;
-                gap: 20px;
-                padding: 12px 0;
-                border-bottom: 2px dashed #efe8fb;
-
-                .mini-stat {
-                    display: flex;
-                    flex-direction: column;
-
-                    .label {
-                        font-size: 12px;
-                        font-family: 'Content', serif;
-                        color: #666;
-                        margin-bottom: 4px;
-                    }
-
-                    .value {
-                        font-size: 20px;
-                        font-family: 'Heading', serif;
-                        color: #1a1a1a;
-
-                        &.pending {
-                            color: #f59e0b;
-                        }
-
-                        &.contacted {
-                            color: #3b82f6;
-                        }
-
-                        &.resolved {
-                            color: #8b5cf6;
-                        }
-                    }
-                }
-            }
-
-            .chart-container {
-                width: 100%;
-                height: 220px; // Increased height slightly
-                margin: 5px 0;
-
-                @media (max-width: 768px) {
-                    height: 200px;
-                }
-
-                .recharts-pie-label-text {
-                    font-size: 11px !important;
-                    font-family: 'Content', serif !important;
-                    fill: #333 !important;
-                }
-            }
-
-            .status-legend {
-                display: flex;
+                gap: 12px;
                 flex-wrap: wrap;
-                gap: 15px;
-                padding: 15px 0 5px 0;
-                border-top: 2px solid #f0e8ff;
-                margin-top: 5px;
 
-                .legend-item {
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
+                @media (max-width: 1024px) {
+                    width: 100%;
+                }
+
+                @media (max-width: 600px) {
+                    flex-direction: column;
+                    align-items: stretch;
+                }
+            }
+
+            .payment-days-filter {
+                display: flex;
+                gap: 6px;
+                background: #f9f6ff;
+                border: 2px solid #efe8fb;
+                border-radius: 14px;
+                padding: 5px;
+                overflow-x: auto;
+
+                &::-webkit-scrollbar {
+                    height: 3px;
+                }
+
+                &::-webkit-scrollbar-thumb {
+                    background: #7a3db8;
+                    border-radius: 10px;
+                }
+
+                .payment-day-btn {
+                    border: none;
+                    background: transparent;
+                    color: #666;
+                    font-family: 'SubHeading', serif;
+                    font-size: 13px;
+                    padding: 8px 16px;
+                    border-radius: 10px;
+                    cursor: pointer;
+                    white-space: nowrap;
+                    transition: all 0.25s ease;
+
+                    @media (max-width: 480px) {
+                        padding: 8px 12px;
+                        font-size: 12px;
+                        flex: 1;
+                    }
+
+                    &:hover:not(:disabled):not(.active) {
+                        background: #efe8fb;
+                        color: #5e2690;
+                    }
+
+                    &.active {
+                        background: #5e2690;
+                        color: white;
+                        box-shadow: 0 4px 12px rgba(94, 38, 144, 0.3);
+                    }
+
+                    &:disabled {
+                        cursor: not-allowed;
+                    }
+                }
+            }
+
+            .payment-refresh-btn {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                padding: 11px 20px;
+                background: #f9f6ff;
+                color: #7a3db8;
+                border: 2px solid #e6dcf7;
+                border-radius: 12px;
+                font-family: 'SubHeading', serif;
+                font-size: 14px;
+                cursor: pointer;
+                transition: all 0.3s;
+
+                svg {
+                    font-size: 16px;
+                }
+
+                &:hover:not(:disabled) {
+                    background: #efe8fb;
+                    border-color: #7a3db8;
+                }
+
+                &:disabled {
+                    opacity: 0.6;
+                    cursor: not-allowed;
+                }
+            }
+        }
+
+        // ---------- Loading ----------
+        .payment-loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            padding: 60px 20px;
+            background: #f9f6ff;
+            border: 2px dashed #e6dcf7;
+            border-radius: 18px;
+
+            @media (max-width: 480px) {
+                padding: 40px 14px;
+            }
+
+            .spinner {
+                font-size: 38px;
+                color: #7a3db8;
+            }
+
+            p {
+                margin: 0;
+                font-family: 'Content', serif;
+                font-size: 15px;
+                color: #666;
+                text-align: center;
+            }
+        }
+
+        // ---------- Error ----------
+        .payment-error {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 40px 20px;
+            background: #fee7e7;
+            border: 2px solid #f5c2c2;
+            border-radius: 18px;
+            text-align: center;
+
+            svg {
+                font-size: 34px;
+                color: #c0392b;
+            }
+
+            p {
+                margin: 0;
+                font-family: 'Content', serif;
+                font-size: 15px;
+                color: #c0392b;
+            }
+
+            .payment-retry-btn {
+                padding: 10px 26px;
+                background: #c0392b;
+                color: white;
+                border: none;
+                border-radius: 10px;
+                font-family: 'SubHeading', serif;
+                font-size: 14px;
+                cursor: pointer;
+                transition: all 0.3s;
+
+                &:hover {
+                    background: #a93226;
+                    transform: translateY(-2px);
+                }
+            }
+        }
+
+        // ---------- Cards ----------
+        .payment-cards {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+
+            @media (max-width: 1200px) {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            @media (max-width: 520px) {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .payment-card {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding: 20px;
+                background: #f9f6ff;
+                border: 2px solid #efe8fb;
+                border-left-width: 5px;
+                border-radius: 18px;
+                min-width: 0;
+                transition: all 0.3s ease;
+
+                &:hover {
+                    transform: translateY(-4px);
+                    background: white;
+                    box-shadow: 0 10px 25px rgba(122, 61, 184, 0.1);
+                }
+
+                @media (max-width: 480px) {
+                    padding: 16px;
+                }
+
+                .payment-card-label {
                     font-family: 'Content', serif;
                     font-size: 13px;
-                    background: #f9f6ff;
-                    padding: 4px 10px;
-                    border-radius: 20px;
-
-                    .color-dot {
-                        width: 12px;
-                        height: 12px;
-                        border-radius: 4px;
-                    }
-
-                    .legend-label {
-                        color: #666;
-                        text-transform: capitalize;
-                    }
-
-                    .legend-value {
-                        font-weight: 600;
-                        color: #1a1a1a;
-                        margin-left: 4px;
-                    }
+                    color: #666;
+                    text-transform: uppercase;
+                    letter-spacing: 0.5px;
                 }
-            }
 
-            // Individual card hover effects
-            &:nth-child(1):hover .card-icon {
-                background: #7a3db8;
-                color: white;
-            }
+                .payment-card-value {
+                    font-family: 'Heading', serif;
+                    font-size: 28px;
+                    line-height: 1.2;
+                    color: #1a1a1a;
+                    word-break: break-word;
 
-            &:nth-child(2):hover .card-icon {
-                background: #8b5cf6;
-                color: white;
-            }
-
-            &:nth-child(3):hover .card-icon {
-                background: #f59e0b;
-                color: white;
-            }
-
-            &:nth-child(4):hover .card-icon {
-                background: #10b981;
-                color: white;
-            }
-        }
-    }
-}
-
-// Responsive adjustments
-@media (max-width: 768px) {
-    .overview-tab-new {
-        .analytics-grid-2x2 {
-            .analytics-card-modern {
-                padding: 20px;
-
-                .card-header {
-                    .header-left {
-                        h3 {
-                            font-size: 16px;
-                        }
+                    @media (max-width: 1400px) {
+                        font-size: 24px;
                     }
 
-                    .total-badge {
-                        font-size: 18px;
-                        padding: 4px 12px;
+                    @media (max-width: 480px) {
+                        font-size: 24px;
                     }
                 }
 
-                .card-stats-mini {
-                    gap: 15px;
+                .payment-card-sub {
+                    font-family: 'Content', serif;
+                    font-size: 12px;
+                    color: #888;
+                }
 
-                    .mini-stat {
-                        .value {
-                            font-size: 18px;
-                        }
+                &.gross {
+                    border-left-color: #2ecc71;
+
+                    .payment-card-value {
+                        color: #27ae60;
                     }
                 }
 
-                .status-legend {
-                    gap: 10px;
+                &.refunds {
+                    border-left-color: #e74c3c;
 
-                    .legend-item {
-                        font-size: 12px;
+                    .payment-card-value {
+                        color: #c0392b;
+                    }
+                }
+
+                &.fees {
+                    border-left-color: #f39c12;
+
+                    .payment-card-value {
+                        color: #d68910;
+                    }
+                }
+
+                &.net {
+                    border-left-color: #5e2690;
+
+                    .payment-card-value {
+                        color: #5e2690;
                     }
                 }
             }
         }
-    }
-}
 
-@media (max-width: 480px) {
-    .overview-tab-new {
-        .analytics-grid-2x2 {
-            .analytics-card-modern {
-                .card-stats-mini {
-                    flex-wrap: wrap;
-                    gap: 10px;
+        // ---------- Chart ----------
+        .payment-chart {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 20px;
+            background: #fcfbff;
+            border: 2px solid #efe8fb;
+            border-radius: 18px;
+            min-width: 0;
+
+            @media (max-width: 480px) {
+                padding: 14px 8px;
+            }
+
+            h3 {
+                margin: 0;
+                font-family: 'Heading', serif;
+                font-size: 17px;
+                color: #1a1a1a;
+
+                @media (max-width: 480px) {
+                    padding-left: 6px;
+                    font-size: 16px;
+                }
+            }
+
+            .payment-chart-container {
+                width: 100%;
+                min-width: 0;
+                height: 300px;
+
+                @media (max-width: 768px) {
+                    height: 260px;
                 }
 
-                .status-legend {
-                    .legend-item {
-                        width: calc(50% - 5px);
-                    }
+                .recharts-text,
+                .recharts-legend-item-text {
+                    font-family: 'Content', serif;
+                    font-size: 12px;
+                }
+            }
+
+            .payment-timezone-note {
+                margin: 0;
+                font-family: 'Content', serif;
+                font-size: 12px;
+                color: #888;
+                text-align: right;
+
+                @media (max-width: 480px) {
+                    text-align: left;
+                    padding-left: 6px;
                 }
             }
         }
     }
-}
 
-
-
-// Add this to your existing Dashboard.scss file
-// This fixes the hidden text and all chart issues
-
-.overview-tab-new {
+    // =================================================
+    // 2x2 ANALYTICS GRID
+    // =================================================
     .analytics-grid-2x2 {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -1244,6 +1209,7 @@
             display: flex;
             flex-direction: column;
             gap: 16px;
+            min-width: 0;
 
             &:hover {
                 border-color: #7a3db8;
@@ -1335,7 +1301,6 @@
                     height: 200px;
                 }
 
-                // FIX: Make all chart labels visible
                 .recharts-pie-label-text {
                     font-size: 11px !important;
                     font-family: 'Content', serif !important;
@@ -1386,7 +1351,7 @@
                         width: 14px;
                         height: 14px;
                         border-radius: 4px;
-                        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+                        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
                     }
 
                     .legend-label {
@@ -1432,7 +1397,7 @@
     }
 }
 
-// Responsive adjustments
+// Responsive adjustments for the analytics cards
 @media (max-width: 768px) {
     .overview-tab-new {
         .analytics-grid-2x2 {

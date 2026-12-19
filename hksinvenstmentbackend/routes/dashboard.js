@@ -41,7 +41,7 @@ router.get('/stats', async (req, res) => {
             weekAppointments,
             serviceBreakdown,
             generalReasonBreakdown,
-            careerLicenseStats
+            careerCertificationStats
         ] = await Promise.all([
             // 1. Appointments by status (real bookings only)
             Appointment.aggregate([
@@ -150,11 +150,11 @@ router.get('/stats', async (req, res) => {
                 }
             ]),
 
-            // 10. Career LLQP License stats
+            // 10. Career finance certification stats
             Career.aggregate([
                 {
                     $group: {
-                        _id: '$llqpLicense',
+                        _id: '$financeCertification',
                         count: { $sum: 1 }
                     }
                 }
@@ -235,9 +235,9 @@ router.get('/stats', async (req, res) => {
                 careers: {
                     total: careersStats.reduce((sum, item) => sum + item.count, 0),
                     byStatus: formatStats(careersStats, ['pending', 'reviewed', 'contacted', 'rejected', 'hired']),
-                    llqpStats: {
-                        yes: careerLicenseStats.find(l => l._id === 'yes')?.count || 0,
-                        no: careerLicenseStats.find(l => l._id === 'no')?.count || 0
+                    certificationStats: {
+                        yes: careerCertificationStats.find(l => l._id === 'yes')?.count || 0,
+                        no: careerCertificationStats.find(l => l._id === 'no')?.count || 0
                     }
                 },
 
@@ -336,7 +336,7 @@ router.get('/careers', async (req, res) => {
     try {
         const careers = await Career.find()
             .sort({ createdAt: -1 })
-            .select('firstName lastName email phone llqpLicense status referenceId adminNotes createdAt');
+            .select('firstName lastName email phone financeCertification status referenceId adminNotes createdAt');
 
         res.json({
             success: true,
