@@ -39,6 +39,13 @@ const stripePromise = STRIPE_KEY ? loadStripe(STRIPE_KEY) : null;
 const PREV_SESSION_KEY = "hks_prev_checkout_session";
 const SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
+// ===== REASON FOR CONTACT (keep same as backend routes/payments.js) =====
+const CONTACT_REASONS = [
+    "Financial Planning",
+    "TFSA/RRSP/FHSA Investment",
+    "Design your own portfolio"
+];
+
 const AppointmentSection = () => {
     const [selectedDate, setSelectedDate] = useState("");
     const [selectedTime, setSelectedTime] = useState(null);
@@ -373,14 +380,18 @@ const AppointmentSection = () => {
                 if (!value) return false;
                 const digitsOnly = value.replace(/\D/g, '');
                 return digitsOnly.length === 10;
-            })
+            }),
+        reason: Yup.string()
+            .oneOf(CONTACT_REASONS, "Please select a reason for contact")
+            .required("Please select a reason for contact")
     });
 
     // Initial form values
     const initialValues = {
         name: "",
         email: "",
-        phone: ""
+        phone: "",
+        reason: ""
     };
 
     // ===== MONEY HELPERS =====
@@ -503,6 +514,7 @@ const AppointmentSection = () => {
                 phone: getFullPhoneNumber(),
                 date: selectedDate,
                 time: selectedTime,
+                reason: values.reason,
                 message: ""
             };
 
@@ -881,6 +893,21 @@ const AppointmentSection = () => {
                                                     <FiAlertCircle /> Phone number must be exactly 10 digits (current: {phoneNumber.length})
                                                 </div>
                                             )}
+                                        </div>
+
+                                        <div className="form-group reason-group" role="radiogroup" aria-labelledby="reason-label">
+                                            <label id="reason-label">
+                                                <FiInfo /> Select the reason for contact *
+                                            </label>
+                                            <div className="reason-options">
+                                                {CONTACT_REASONS.map((option) => (
+                                                    <label key={option} className="reason-option">
+                                                        <Field type="radio" name="reason" value={option} />
+                                                        <span>{option}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                            <ErrorMessage name="reason" component="div" className="error-message" />
                                         </div>
 
                                         <div className="form-group">

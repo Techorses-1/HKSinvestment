@@ -2089,3 +2089,60 @@
   }
 }
 
+
+/* ===== REASON FOR CONTACT (RADIO) ===== */
+.reason-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-group .reason-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 13px 16px;
+  border: 2px solid #e6dcf7;
+  border-radius: 12px;
+  background: #ffffff;
+  font-family: 'Content', serif;
+  font-size: 15px;
+  color: #333;
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: #7a3db8;
+    cursor: pointer;
+  }
+
+  span {
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  &:hover {
+    border-color: #7a3db8;
+    background: #f9f6ff;
+  }
+
+  &:has(input:checked) {
+    border-color: #7a3db8;
+    background: #efe8fb;
+    color: #5e2690;
+  }
+
+  &:focus-within {
+    box-shadow: 0 0 0 3px rgba(122, 61, 184, 0.1);
+  }
+
+  @media (max-width: 480px) {
+    padding: 12px;
+    font-size: 14px;
+  }
+}

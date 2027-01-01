@@ -11,6 +11,13 @@ const EMBEDDED_UI_MODE = process.env.STRIPE_EMBEDDED_UI_MODE || 'embedded_page';
 const MIN_CHARGE_CENTS = 50; // Stripe minimum for CAD
 const SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
+// Reason for contact (keep same as frontend AppointmentSection.jsx)
+const CONTACT_REASONS = [
+    'Financial Planning',
+    'TFSA/RRSP/FHSA Investment',
+    'Design your own portfolio'
+];
+
 // ============================================
 // HELPER: check a coupon code with Stripe
 // ============================================
@@ -123,6 +130,7 @@ const validateBooking = [
     body('phone').trim().notEmpty().withMessage('Phone is required').matches(/^[0-9\-\+ ]+$/).withMessage('Invalid phone number'),
     body('date').notEmpty().withMessage('Date is required').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be in YYYY-MM-DD format'),
     body('time').trim().notEmpty().withMessage('Time is required').isIn(ALL_TIME_SLOTS).withMessage('Invalid time slot'),
+    body('reason').trim().notEmpty().withMessage('Please select a reason for contact').isIn(CONTACT_REASONS).withMessage('Invalid reason for contact'),
     body('message').optional().trim().isLength({ max: 500 }).withMessage('Message cannot exceed 500 characters'),
     body('couponCode').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
     body('previousSessionId').optional({ values: 'falsy' }).trim().matches(SESSION_ID_REGEX).withMessage('Invalid previous session')
@@ -135,7 +143,7 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
             return res.status(400).json({ success: false, errors: errors.array(), message: errors.array()[0].msg });
         }
 
-        const { name, email, phone, date, time, message, couponCode, previousSessionId } = req.body;
+        const { name, email, phone, date, time, reason, message, couponCode, previousSessionId } = req.body;
         const { priceCents, currency, productName, clientUrl, returnPath } = paymentConfig;
 
         // 1. Not a past date
@@ -191,7 +199,7 @@ router.post('/create-checkout-session', validateBooking, async (req, res) => {
 
         const appointment = new Appointment({
             name, email, phone, date, time,
-            reason: 'Financial Consultation',
+            reason,
             message: message || '',
             status: 'awaiting_payment',
             paymentStatus: 'unpaid',
